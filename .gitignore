@@ -1,0 +1,26 @@
+# Generated data and the small real image set stay out of Git (CLAUDE.md sections 1, 7).
+# Small canonical fixtures live in tests/fixtures/.
+data/
+real/
+
+# Agent instruction files stay local, not in the repo (Gavriel, 13.12.2026).
+/CLAUDE.md
+/CLAUDE.he.md
+/AGENTS.md
+
+# Course documents live in the course folder, not in the repo (CLAUDE.md section 16).
+/*.pdf
+/*.docx
+/*.pptx
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Secrets and local settings
+.env
+.claude/settings.local.json
