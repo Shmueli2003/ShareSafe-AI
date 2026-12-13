@@ -18,7 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sharesafe.config import SCENARIOS
-from sharesafe.contracts import BBox, MASK_STYLES, ROUTE_ORDER, check_bbox, check_field_type
+from sharesafe.contracts import (
+    FIELD_TYPES, MASK_STYLES, ROUTE_ORDER, BBox, boxes_overlap, check_bbox,
+)
 
 SCHEMA_VERSION = 1
 KINDS = ("real_clue", "control", "clean")
@@ -116,7 +118,8 @@ def parse_label_file(data: dict) -> LabelFile:
                   for i, c in enumerate(_get(data, "clues", "label file")))
     _check_kind(kind, clues)
 
-    versions = tuple(_parse_version(v, set(field_ids)) for v in _get(data, "versions", "label file"))
+    field_boxes = {f.id: f.bbox for f in fields}
+    versions = tuple(_parse_version(v, field_boxes) for v in _get(data, "versions", "label file"))
     names = [v.name for v in versions]
     if len(set(names)) != len(names):
         raise LabelError(f"duplicate version name in {names}")
@@ -149,10 +152,11 @@ def _check_kind(kind: str, clues: tuple[Clue, ...]) -> None:
 def _parse_field(raw: dict) -> LabelField:
     field_id = _get(raw, "id", "field")
     where = f"field {field_id}"
-    try:
-        check_field_type(_get(raw, "type", where))
-    except ValueError as e:
-        raise LabelError(f"{where}: {e}") from None
+    # Required here (unlike in the attacker's view, where None means "unknown"):
+    # the scenario decides what is protected by type, so every field needs one.
+    field_type = _get(raw, "type", where)
+    if field_type not in FIELD_TYPES:
+        raise LabelError(f"{where}: type must be one of the field types: {field_type!r}")
 
     value = _get(raw, "value", where)
     _check_text(value, f"{where} value")
@@ -166,7 +170,7 @@ def _parse_field(raw: dict) -> LabelField:
 
     return LabelField(
         id=field_id,
-        type=raw["type"],
+        type=field_type,
         value=value,
         bbox=_bbox(_get(raw, "bbox", where), f"{where} bbox"),
         label_text=label_text,
@@ -186,18 +190,23 @@ def _parse_clue(index: int, raw: dict, field_ids: set[str]) -> Clue:
     return Clue(raw["field_id"], raw["route"], raw["target_field"], raw["is_real"])
 
 
-def _parse_version(raw: dict, field_ids: set[str]) -> Version:
+def _parse_version(raw: dict, field_boxes: dict[str, BBox]) -> Version:
     name = _get(raw, "name", "version")
     masks = []
     for i, m in enumerate(_get(raw, "masks", f"version {name}")):
         where = f"version {name} mask {i}"
         field_id = _get(m, "field_id", where)
-        if field_id is not None and field_id not in field_ids:
+        if field_id is not None and field_id not in field_boxes:
             raise LabelError(f"{where}: unknown field_id {field_id!r}")
         style = _get(m, "style", where)
         if style not in MASK_STYLES:
             raise LabelError(f"{where}: style must be one of {sorted(MASK_STYLES)}: {style!r}")
-        masks.append(MaskSpec(field_id, _bbox(_get(m, "bbox", where), f"{where} bbox"), style))
+        bbox = _bbox(_get(m, "bbox", where), f"{where} bbox")
+        # A mask linked to a field must actually cover (part of) it; otherwise the
+        # field would be both visible text and "masked" in the view.
+        if field_id is not None and not boxes_overlap(bbox, field_boxes[field_id]):
+            raise LabelError(f"{where}: bbox does not overlap its field {field_id!r}")
+        masks.append(MaskSpec(field_id, bbox, style))
     return Version(name=name, image=_get(raw, "image", f"version {name}"), masks=tuple(masks))
 
 

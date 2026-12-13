@@ -23,6 +23,16 @@ def test_uniform_mask_of_field_exactly_w_wide_is_the_field_box():
     assert uniform_mask_bbox((370, 220, 200, 28), 200) == (370, 220, 200, 28)
 
 
+def test_no_room_to_the_left_of_the_field_raises():
+    # field 10..100, W=200 -> the box would start at x=-100, off the image
+    with pytest.raises(ValueError, match="left"):
+        uniform_mask_bbox((10, 20, 90, 28), 200)
+
+
+def test_box_that_starts_exactly_at_the_image_edge_is_allowed():
+    assert uniform_mask_bbox((110, 20, 90, 28), 200) == (0, 20, 200, 28)
+
+
 def test_field_wider_than_uniform_width_raises():
     # prototype rule: stop with a clear error; general handling in task #24
     with pytest.raises(ValueError, match="wider"):

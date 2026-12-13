@@ -61,7 +61,13 @@ def uniform_mask_bbox(field_bbox: BBox, width: int) -> BBox:
         raise ValueError(
             f"field is {w}px, wider than the uniform mask width {width}px: {field_bbox!r}"
         )
-    return (x + w - width, y, width, h)
+    left = x + w - width
+    if left < 0:
+        # Never shorten the box: a shorter mask would reveal the length again.
+        raise ValueError(
+            f"no room to the left of the field for a {width}px mask: {field_bbox!r}"
+        )
+    return (left, y, width, h)
 
 
 # --- What the attacker sees -------------------------------------------------

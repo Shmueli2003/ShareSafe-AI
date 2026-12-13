@@ -90,6 +90,7 @@ INVALID = {
     "unknown_scenario": (_set(["scenario"], "public_chat"), "scenario"),
     "unknown_kind": (_set(["kind"], "maybe"), "kind"),
     "unknown_field_type": (_set(["fields", 1, "type"], "passport"), "passport"),
+    "field_type_null": (_set(["fields", 1, "type"], None), "type"),
     "duplicate_field_id": (_set(["fields", 2, "id"], "f2"), "duplicate"),
     "bbox_three_numbers": (_set(["fields", 1, "bbox"], [410, 220, 160]), "bbox"),
     "bbox_negative": (_set(["fields", 1, "bbox"], [-1, 220, 160, 28]), "bbox"),
@@ -106,6 +107,9 @@ INVALID = {
     "kind_control_but_clue_is_real": (_set(["kind"], "control"), "kind"),
     "mask_unknown_field": (_set(["versions", 0, "masks", 0, "field_id"], "f42"), "f42"),
     "mask_style_presidio": (_set(["versions", 0, "masks", 0, "style"], "presidio"), "style"),
+    # the mask says it hides f2 but sits elsewhere: f2 would be both visible and "masked"
+    "mask_does_not_overlap_its_field": (
+        _set(["versions", 0, "masks", 0, "bbox"], [370, 900, 200, 28]), "overlap"),
     "duplicate_version_name": (
         lambda d: d["versions"].append(copy.deepcopy(d["versions"][0])), "duplicate"),
     "missing_fields_key": (lambda d: d.pop("fields"), "fields"),
@@ -119,6 +123,14 @@ def test_invalid_label_file_is_rejected(name):
     mutate(data)
     with pytest.raises(LabelError, match=message):
         parse_label_file(data)
+
+
+def test_canonical_baseline_masks_fully_cover_their_fields():
+    labels = load_label_file(FIXTURE)
+    for mask in labels.version("baseline_opaque").masks:
+        fx, fy, fw, fh = labels.field(mask.field_id).bbox
+        mx, my, mw, mh = mask.bbox
+        assert mx <= fx and my <= fy and fx + fw <= mx + mw and fy + fh <= my + mh, mask
 
 
 def test_kind_real_clue_without_real_clue_is_rejected():

@@ -21,4 +21,5 @@ UNIFORM_MASK_WIDTH_PX = 200
 # MOCK: the prototype builds the attacker view from the label file
 # (sharesafe/evaluation/mock_view.py) instead of OCR + mask detection.
 # Set to False once the OCR path (task #6) is used end to end.
+# Not wired yet: the end-to-end run (task #9) reads this flag to choose the path.
 USE_LABEL_VIEW = True
