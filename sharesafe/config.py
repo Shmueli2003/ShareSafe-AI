@@ -14,9 +14,11 @@ SCENARIOS = {
 
 # Every mask (baseline masking and repair) has this width, so a mask does not
 # reveal the length of what it hides, nor which mask was added later.
-# Placeholder: Yarin's agent proposes the real value in task #2, from the widest
-# maskable field in the templates.
-UNIFORM_MASK_WIDTH_PX = 200
+# Set in task #2: the widest field that can be hidden in the order template is
+# the email, at most 273px (measured over every name, street and city in
+# generator/fake_data.py), plus a margin. The generator refuses to write an
+# image with a hideable field wider than this.
+UNIFORM_MASK_WIDTH_PX = 300
 
 # MOCK: the prototype builds the attacker view from the label file
 # (sharesafe/evaluation/mock_view.py) instead of OCR + mask detection.
