@@ -1,6 +1,6 @@
 """MOCK: build the attacker's view from a label file instead of OCR + mask detection.
 
-Used in the prototype when config.USE_LABEL_VIEW is True (CLAUDE.md section 11:
+Used in the prototype when config.USE_LABEL_VIEW is True (prototype card:
 "screen structure from the label file", the fallback for OCR errors). It lives
 in evaluation/ because only evaluation may read label files (rule 1).
 

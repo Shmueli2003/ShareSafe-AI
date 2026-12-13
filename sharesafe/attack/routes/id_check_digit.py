@@ -1,4 +1,4 @@
-"""Route (a): complete a hidden Israeli ID from a visible 8-digit number (CLAUDE.md 5.1).
+"""Route (a): complete a hidden Israeli ID from a visible 8-digit number.
 
 Israeli ID check digit: 9 digits d1..d9 (shorter IDs are left-padded with zeros).
 Weights alternate 1, 2, 1, 2, ..., 1. For each digit p = d * w; if p > 9, p = p - 9

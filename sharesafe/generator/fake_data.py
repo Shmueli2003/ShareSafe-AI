@@ -1,6 +1,6 @@
 """Fake personal details for synthetic screenshots (task #2).
 
-Everything here is invented (CLAUDE.md rule 2): names are random combinations
+Everything here is invented (no real personal data): names are random combinations
 of common first names and surnames, IDs are random digits completed with a
 valid check digit, phones are random numbers in real Israeli mobile prefixes,
 emails use the reserved domain example.com, and addresses combine public
@@ -38,7 +38,7 @@ NEUTRAL_HANDLES = ("sunflower", "bluebird", "coffeelover", "nightowl", "greenlea
 
 
 def id_check_digit(first8: str) -> str:
-    """The 9th digit that makes an Israeli ID valid (CLAUDE.md section 5.1).
+    """The 9th digit that makes an Israeli ID valid (check-digit algorithm).
 
     Weights alternate 1, 2, 1, 2, ... ; a product above 9 has 9 subtracted
     (the same as summing its digits). The full 9 digits must sum to 0 mod 10.

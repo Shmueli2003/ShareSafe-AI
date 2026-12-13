@@ -1,4 +1,4 @@
-"""Route (a): Israeli ID check digit (CLAUDE.md sections 5.1 and 9, task #3)."""
+"""Route (a): Israeli ID check digit (task #3)."""
 
 import random
 
