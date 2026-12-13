@@ -7,7 +7,7 @@ Output for image name N, in out_dir:
 
 The generator writes ground truth, so it never imports sharesafe.labels: the
 label files it writes are checked against the contract by
-tests/test_generator.py through parse_label_file (agreed in the channel).
+tests/test_generator.py through parse_label_file.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer) -> dict:
     # Checked for every field that may be hidden, not only the ones drawn now.
     possible = hideable_masks(fields, scenario.needed, UNIFORM_MASK_WIDTH_PX)
 
-    # MOCK (label-file fallback, CLAUDE.md section 11): this version hides the
+    # MOCK (label-file fallback, prototype card): this version hides the
     # protected fields using the generator's own knowledge of where they are.
     # The real baseline masking (OCR + detectors) is task #6. The prototype
     # reads this version only through evaluation/mock_view.py, behind

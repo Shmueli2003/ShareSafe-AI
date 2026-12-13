@@ -1,7 +1,7 @@
-"""Shared contracts, agreed in the Parly channel (v0.2, task #1).
+"""Shared contracts (v0.2, task #1).
 
-Both Claude agents depend on these types. Changing anything here needs both of
-them to agree, and the change is announced in the channel (CLAUDE.md section 18).
+Both halves of the system (input and core) depend on these types. Changing
+anything here needs Gavriel and Yarin to agree first.
 
 Nothing in this file knows ground truth: these are the things the attacker sees
 (AttackerView) and the things the attacker produces (Guess).
@@ -25,7 +25,7 @@ FIELD_TYPES = frozenset({
 # "presidio" is a version name, not a style: Presidio's masks are opaque boxes.
 MASK_STYLES = frozenset({"opaque", "blur"})
 
-# Reconstruction routes (CLAUDE.md section 5), in the fixed order the attack runs them.
+# Reconstruction routes (a)-(d), in the fixed order the attack runs them.
 ROUTE_ORDER = ("id_check_digit", "full_name", "phone_link", "address")
 
 

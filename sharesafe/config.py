@@ -3,7 +3,7 @@
 from sharesafe.contracts import Scenario
 
 SCENARIOS = {
-    # Prototype scenario (CLAUDE.md section 3).
+    # Prototype scenario (prototype card).
     "customer_service": Scenario(
         name="customer_service",
         protected=frozenset({"national_id", "full_name", "phone", "email", "address"}),

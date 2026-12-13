@@ -1,4 +1,4 @@
-"""Rule 1 invariant: the system side never reads ground truth (CLAUDE.md sections 1 and 9).
+"""Rule 1 invariant: the system side never reads ground truth.
 
 Only evaluation/ (and classifier training) may load label files. The system
 side (attack, repair, masking, ocr, ui, classifier inference, and the shared

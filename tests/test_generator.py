@@ -5,7 +5,7 @@ Setup for the rendering tests: `pip install -e .[dev,generator]`, then once
 skipped; the fake-data and check tests still run (the generator imports
 Playwright and Pillow only when it renders or draws). The generator never imports
 sharesafe.labels; this test is where its output is checked against the
-contract, through parse_label_file (agreed in the channel).
+contract, through parse_label_file.
 """
 
 import random
@@ -25,7 +25,7 @@ SCENARIO = SCENARIOS["customer_service"]
 
 
 def is_valid_id(id9: str) -> bool:
-    """Independent check of the full 9 digits (CLAUDE.md section 5.1), for testing the generator."""
+    """Independent check of the full 9 digits (check-digit algorithm), for testing the generator."""
     total = 0
     for i, ch in enumerate(id9):
         p = int(ch) * (1 if i % 2 == 0 else 2)
@@ -98,7 +98,7 @@ def test_hideable_field_wider_than_mask_is_refused():
 
 
 def test_hideable_field_without_room_on_its_left_is_refused():
-    # The username box Codex measured in the first template version: the mask
+    # The username box measured in the first template version: the mask
     # would have to start at x = 104 + 111 - 300 < 0.
     near_left_edge = field("username", (104, 59, 111, 17))
     with pytest.raises(GeneratorError, match="username"):

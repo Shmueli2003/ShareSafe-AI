@@ -1,7 +1,7 @@
 """Label files: the ground truth of each generated image (contract v0.2, task #1).
 
 GROUND TRUTH. Only sharesafe/evaluation/ and classifier training may import
-this module (CLAUDE.md rule 1). tests/test_ground_truth_isolation.py enforces it.
+this module (rule 1). tests/test_ground_truth_isolation.py enforces it.
 
 One JSON per rendered original image:
 - fields:   every field in the original, with its true value and position
