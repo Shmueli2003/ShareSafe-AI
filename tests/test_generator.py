@@ -1,7 +1,9 @@
 """Task #2: fake details, rendering, label files and the MOCK baseline version.
 
-The rendering tests need Playwright's Chromium (`python -m playwright install chromium`)
-and are skipped when it is not installed. The generator never imports
+Setup for the rendering tests: `pip install -e .[dev,generator]`, then once
+`python -m playwright install chromium`. Without Playwright or Chromium they are
+skipped; the fake-data and check tests still run (the generator imports
+Playwright and Pillow only when it renders or draws). The generator never imports
 sharesafe.labels; this test is where its output is checked against the
 contract, through parse_label_file (agreed in the channel).
 """
@@ -13,8 +15,9 @@ import unicodedata
 import pytest
 
 from sharesafe.config import SCENARIOS, UNIFORM_MASK_WIDTH_PX
+from sharesafe.contracts import uniform_mask_bbox
 from sharesafe.generator.build import (
-    GeneratorError, check_mask_widths, check_masks_cover_only_their_field)
+    GeneratorError, check_masks_cover_only_their_field, hideable_masks)
 from sharesafe.generator.fake_data import fake_national_id, fake_order, id_check_digit
 from sharesafe.generator.render import RenderedField
 
@@ -89,15 +92,23 @@ def field(type_, bbox, label_bbox=None):
 
 
 def test_hideable_field_wider_than_mask_is_refused():
-    wide = field("username", (0, 0, UNIFORM_MASK_WIDTH_PX + 1, 20))
+    wide = field("username", (500, 0, UNIFORM_MASK_WIDTH_PX + 1, 20))
     with pytest.raises(GeneratorError, match="username"):
-        check_mask_widths([wide], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX)
+        hideable_masks([wide], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX)
+
+
+def test_hideable_field_without_room_on_its_left_is_refused():
+    # The username box Codex measured in the first template version: the mask
+    # would have to start at x = 104 + 111 - 300 < 0.
+    near_left_edge = field("username", (104, 59, 111, 17))
+    with pytest.raises(GeneratorError, match="username"):
+        hideable_masks([near_left_edge], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX)
 
 
 def test_wide_needed_field_is_allowed():
-    # A needed field is never hidden, so its width does not matter.
+    # A needed field is never hidden, so its width and position do not matter.
     wide = field("order_status", (0, 0, UNIFORM_MASK_WIDTH_PX + 50, 20))
-    check_mask_widths([wide], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX)
+    assert hideable_masks([wide], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX) == []
 
 
 def test_mask_over_a_label_is_refused():
@@ -198,12 +209,37 @@ def test_masked_pixels_are_opaque(generated):
                 assert img.crop((x, y, x + w, y + h)).getcolors() == [(w * h, (0, 0, 0))]
 
 
-def test_every_hideable_field_fits_the_mask(generated):
+def test_every_hideable_field_has_room_for_a_mask(generated):
     _, labels = generated
     for lab in labels:
         for f in lab["fields"]:
             if f["type"] not in SCENARIO.needed:
-                assert f["bbox"][2] <= UNIFORM_MASK_WIDTH_PX, f["type"]
+                x, _, _, _ = uniform_mask_bbox(tuple(f["bbox"]), UNIFORM_MASK_WIDTH_PX)
+                assert x >= 0, f["type"]
+
+
+def test_card_clues_have_room_for_a_mask(tmp_path):
+    # The repair in the demo hides the customer number and the username of the
+    # prototype card (12345678, @dana.cohen84). Render them in the template and
+    # check that every hideable field, these two included, can take a mask
+    # without touching another field or a label.
+    pytest.importorskip("playwright")
+    from dataclasses import replace
+    from sharesafe.generator.build import TEMPLATE, template_values
+    from sharesafe.generator.render import Renderer, fill_template
+    order = replace(fake_order(1), first_name="דנה", surname="כהן",
+                    username="@dana.cohen84", customer_number="12345678")
+    try:
+        with Renderer() as r:
+            fields = r.render(fill_template(TEMPLATE, template_values(order)), tmp_path / "card.png")
+    except Exception as e:
+        if "Executable doesn't exist" in str(e):
+            pytest.skip("Chromium not installed: python -m playwright install chromium")
+        raise
+    masks = dict(hideable_masks(fields, SCENARIO.needed, UNIFORM_MASK_WIDTH_PX))
+    types = [f.type for f in fields]
+    for t in ("username", "customer_number", "greeting", *SCENARIO.protected):
+        assert types.index(t) in masks, t
 
 
 def test_attacker_view_never_shows_a_protected_value(generated):

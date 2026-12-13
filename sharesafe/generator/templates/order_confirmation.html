@@ -9,19 +9,21 @@
   their boxes from the DOM. The colon after a label is added by CSS, so it is
   drawn but is not part of label_text.
   Values in Latin letters or digits get dir="ltr" so they render in the right order.
-  The value column is wide enough for a uniform-width mask to extend to the
-  left of any value without touching another field or label.
+  Room for masks: a uniform-width mask keeps a field's right edge and extends
+  to the left (RTL). So every field that may be hidden starts at the right
+  side of its line, with nothing else on that line to its left (greeting,
+  username), or sits in the wide value column of a row. build.py checks this
+  for every hideable field on every image.
 -->
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { width: 760px; background: #eef1f5; font-family: Arial, "Segoe UI", sans-serif;
          color: #1d2330; padding: 24px; }
   .card { background: #ffffff; border-radius: 10px; padding: 28px 32px; }
-  .shop { display: flex; justify-content: space-between; align-items: center;
-          border-bottom: 2px solid #2f6fdf; padding-bottom: 14px; margin-bottom: 20px; }
+  .shop { border-bottom: 2px solid #2f6fdf; padding-bottom: 14px; margin-bottom: 20px; }
   .shop-name { font-size: 26px; font-weight: bold; color: #2f6fdf; }
-  .account { font-size: 15px; color: #59617a; }
-  .greeting { font-size: 22px; font-weight: bold; margin-bottom: 8px; }
+  .greeting { font-size: 22px; font-weight: bold; }
+  .account { font-size: 15px; color: #59617a; margin: 4px 0 8px; }
   .intro { font-size: 16px; color: #59617a; margin-bottom: 22px; }
   h2 { font-size: 17px; color: #2f6fdf; margin: 18px 0 8px; }
   .row { display: grid; grid-template-columns: 150px 1fr; font-size: 18px;
@@ -33,11 +35,9 @@
 </head>
 <body>
 <div class="card">
-  <div class="shop">
-    <div class="shop-name">חנות הדוגמה</div>
-    <div class="account"><span class="v" data-field="username" dir="ltr">${username}</span></div>
-  </div>
+  <div class="shop"><div class="shop-name">חנות הדוגמה</div></div>
   <div class="greeting"><span class="v" data-field="greeting">${greeting}</span></div>
+  <div class="account"><span class="v" data-field="username" dir="ltr">${username}</span></div>
   <div class="intro">תודה שקנית אצלנו! אלה פרטי ההזמנה שלך.</div>
 
   <h2>פרטי ההזמנה</h2>

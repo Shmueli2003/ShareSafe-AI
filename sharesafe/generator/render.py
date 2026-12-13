@@ -11,10 +11,12 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 from string import Template
-
-from playwright.sync_api import Browser, sync_playwright
+from typing import TYPE_CHECKING
 
 from sharesafe.contracts import BBox
+
+if TYPE_CHECKING:  # Playwright is imported only when rendering (the generator extra)
+    from playwright.sync_api import Browser
 
 TEMPLATES = Path(__file__).parent / "templates"
 VIEWPORT_WIDTH = 808  # body width 760 + 2 * 24 padding
@@ -82,6 +84,7 @@ class Renderer:
     """One Chromium for many pages: `with Renderer() as r: r.render(...)`."""
 
     def __enter__(self) -> "Renderer":
+        from playwright.sync_api import sync_playwright
         self._pw = sync_playwright().start()
         self._browser = self._pw.chromium.launch()
         return self

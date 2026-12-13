@@ -16,12 +16,13 @@ import json
 import unicodedata
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 from sharesafe.config import SCENARIOS, UNIFORM_MASK_WIDTH_PX
 from sharesafe.contracts import BBox, boxes_overlap, uniform_mask_bbox
 from sharesafe.generator.fake_data import FakeOrder, fake_order
 from sharesafe.generator.render import Renderer, RenderedField, fill_template
+
+# Pillow is imported inside the functions that draw, so the fake-data and
+# check functions work without the generator extras installed.
 
 TEMPLATE = "order_confirmation"
 SCENARIO = "customer_service"
@@ -42,31 +43,41 @@ def template_values(order: FakeOrder) -> dict[str, str]:
     }
 
 
-def check_mask_widths(fields: list[RenderedField], needed: frozenset[str], width: int) -> None:
-    """Every field that may ever be hidden must fit under one uniform-width mask.
-
-    Protected fields are hidden by the baseline; any other field except the
-    needed ones may be hidden by the repair (customer number, username, greeting).
-    Failing here, at generation time, keeps repair.hide from failing later.
-    """
-    for f in fields:
-        if f.type not in needed and f.bbox[2] > width:
-            raise GeneratorError(
-                f"{f.type} is {f.bbox[2]}px wide, more than the uniform mask width {width}px")
-
-
 def check_masks_cover_only_their_field(fields: list[RenderedField],
                                        masks: list[tuple[int, BBox]]) -> None:
     """A mask may cover its own field only: never another field and never any label."""
     for own_index, mask in masks:
         for i, f in enumerate(fields):
             if i != own_index and boxes_overlap(mask, f.bbox):
-                raise GeneratorError(f"mask for field f{own_index + 1} covers field {f.type}")
+                raise GeneratorError(f"mask for {fields[own_index].type} covers field {f.type}")
             if f.label_bbox and boxes_overlap(mask, f.label_bbox):
-                raise GeneratorError(f"mask for field f{own_index + 1} covers the label of {f.type}")
+                raise GeneratorError(f"mask for {fields[own_index].type} covers the label of {f.type}")
+
+
+def hideable_masks(fields: list[RenderedField], needed: frozenset[str],
+                   width: int) -> list[tuple[int, BBox]]:
+    """The uniform-width mask of every field that may ever be hidden, checked.
+
+    Protected fields are hidden by the baseline; every other field except the
+    needed ones (customer number, username, greeting) may be hidden by the
+    repair. Each must fit under one uniform mask, have room for it on its left,
+    and its mask must not touch another field or any label. Checking all of
+    them here, at generation time, keeps repair.hide from failing later.
+    """
+    masks = []
+    for i, f in enumerate(fields):
+        if f.type in needed:
+            continue
+        try:
+            masks.append((i, uniform_mask_bbox(f.bbox, width)))
+        except ValueError as e:  # wider than the mask, or no room on the left
+            raise GeneratorError(f"{f.type}: {e}") from None
+    check_masks_cover_only_their_field(fields, masks)
+    return masks
 
 
 def draw_masks(src: Path, dst: Path, boxes: list[BBox]) -> None:
+    from PIL import Image, ImageDraw
     with Image.open(src) as img:
         img = img.convert("RGB")
         draw = ImageDraw.Draw(img)
@@ -83,21 +94,22 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer) -> dict:
     original = out_dir / f"{name}.png"
     scenario = SCENARIOS[SCENARIO]
 
+    from PIL import Image
+
     order = fake_order(seed)
     fields = renderer.render(fill_template(TEMPLATE, template_values(order)), original)
     with Image.open(original) as img:
         image_size = list(img.size)  # [w, h]
 
-    check_mask_widths(fields, scenario.needed, UNIFORM_MASK_WIDTH_PX)
+    # Checked for every field that may be hidden, not only the ones drawn now.
+    possible = hideable_masks(fields, scenario.needed, UNIFORM_MASK_WIDTH_PX)
 
     # MOCK (label-file fallback, CLAUDE.md section 11): this version hides the
     # protected fields using the generator's own knowledge of where they are.
     # The real baseline masking (OCR + detectors) is task #6. The prototype
     # reads this version only through evaluation/mock_view.py, behind
     # config.USE_LABEL_VIEW.
-    masks = [(i, uniform_mask_bbox(f.bbox, UNIFORM_MASK_WIDTH_PX))
-             for i, f in enumerate(fields) if f.type in scenario.protected]
-    check_masks_cover_only_their_field(fields, masks)
+    masks = [(i, box) for i, box in possible if fields[i].type in scenario.protected]
     masked_name = f"{name}.baseline_opaque.png"
     draw_masks(original, out_dir / masked_name, [box for _, box in masks])
 
