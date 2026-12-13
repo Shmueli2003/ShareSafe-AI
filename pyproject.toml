@@ -8,6 +8,8 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Screenshot generator (task #2). After installing, run once: python -m playwright install chromium
+generator = ["playwright>=1.45", "pillow>=10"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

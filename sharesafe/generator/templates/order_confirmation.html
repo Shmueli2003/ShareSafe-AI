@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!--
+  Order confirmation template (task #2). Fake shop, fake details.
+  Every value the label file records is a span with data-field="<field type>";
+  its label is a span with data-label-for="<same type>". The renderer reads
+  their boxes from the DOM. The colon after a label is added by CSS, so it is
+  drawn but is not part of label_text.
+  Values in Latin letters or digits get dir="ltr" so they render in the right order.
+  The value column is wide enough for a uniform-width mask to extend to the
+  left of any value without touching another field or label.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 760px; background: #eef1f5; font-family: Arial, "Segoe UI", sans-serif;
+         color: #1d2330; padding: 24px; }
+  .card { background: #ffffff; border-radius: 10px; padding: 28px 32px; }
+  .shop { display: flex; justify-content: space-between; align-items: center;
+          border-bottom: 2px solid #2f6fdf; padding-bottom: 14px; margin-bottom: 20px; }
+  .shop-name { font-size: 26px; font-weight: bold; color: #2f6fdf; }
+  .account { font-size: 15px; color: #59617a; }
+  .greeting { font-size: 22px; font-weight: bold; margin-bottom: 8px; }
+  .intro { font-size: 16px; color: #59617a; margin-bottom: 22px; }
+  h2 { font-size: 17px; color: #2f6fdf; margin: 18px 0 8px; }
+  .row { display: grid; grid-template-columns: 150px 1fr; font-size: 18px;
+         padding: 7px 0; border-bottom: 1px solid #e4e8ef; }
+  .l { color: #59617a; }
+  .l::after { content: ":"; }
+  .footer { margin-top: 22px; font-size: 14px; color: #8a91a5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="shop">
+    <div class="shop-name">חנות הדוגמה</div>
+    <div class="account"><span class="v" data-field="username" dir="ltr">${username}</span></div>
+  </div>
+  <div class="greeting"><span class="v" data-field="greeting">${greeting}</span></div>
+  <div class="intro">תודה שקנית אצלנו! אלה פרטי ההזמנה שלך.</div>
+
+  <h2>פרטי ההזמנה</h2>
+  <div class="row"><span><span class="l" data-label-for="order_number">מספר הזמנה</span></span>
+    <span><span class="v" data-field="order_number" dir="ltr">${order_number}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="date">תאריך</span></span>
+    <span><span class="v" data-field="date" dir="ltr">${order_date}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="order_status">סטטוס</span></span>
+    <span><span class="v" data-field="order_status">${order_status}</span></span></div>
+
+  <h2>פרטי הלקוח</h2>
+  <div class="row"><span><span class="l" data-label-for="full_name">שם מלא</span></span>
+    <span><span class="v" data-field="full_name">${full_name}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="national_id">ת.ז.</span></span>
+    <span><span class="v" data-field="national_id" dir="ltr">${national_id}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="customer_number">מספר לקוח</span></span>
+    <span><span class="v" data-field="customer_number" dir="ltr">${customer_number}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="phone">טלפון</span></span>
+    <span><span class="v" data-field="phone" dir="ltr">${phone}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="email">דוא״ל</span></span>
+    <span><span class="v" data-field="email" dir="ltr">${email}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="address">כתובת</span></span>
+    <span><span class="v" data-field="address">${address}</span></span></div>
+
+  <div class="footer">זו הודעה אוטומטית מחנות הדוגמה. אין להשיב להודעה זו.</div>
+</div>
+</body>
+</html>

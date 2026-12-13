@@ -1,0 +1,222 @@
+"""Task #2: fake details, rendering, label files and the MOCK baseline version.
+
+The rendering tests need Playwright's Chromium (`python -m playwright install chromium`)
+and are skipped when it is not installed. The generator never imports
+sharesafe.labels; this test is where its output is checked against the
+contract, through parse_label_file (agreed in the channel).
+"""
+
+import random
+import re
+import unicodedata
+
+import pytest
+
+from sharesafe.config import SCENARIOS, UNIFORM_MASK_WIDTH_PX
+from sharesafe.generator.build import (
+    GeneratorError, check_mask_widths, check_masks_cover_only_their_field)
+from sharesafe.generator.fake_data import fake_national_id, fake_order, id_check_digit
+from sharesafe.generator.render import RenderedField
+
+SCENARIO = SCENARIOS["customer_service"]
+
+
+def is_valid_id(id9: str) -> bool:
+    """Independent check of the full 9 digits (CLAUDE.md section 5.1), for testing the generator."""
+    total = 0
+    for i, ch in enumerate(id9):
+        p = int(ch) * (1 if i % 2 == 0 else 2)
+        total += sum(int(d) for d in str(p))  # digit sum, written differently from the generator
+    return len(id9) == 9 and total % 10 == 0
+
+
+# --- fake details -------------------------------------------------------------
+
+def test_check_digit_canonical_examples():
+    assert id_check_digit("12345678") == "2"
+    assert id_check_digit("48151623") == "5"
+
+
+def test_check_digit_exactly_one_valid_completion():
+    rng = random.Random(7)
+    for _ in range(2000):
+        first8 = "".join(rng.choice("0123456789") for _ in range(8))
+        valid = [d for d in "0123456789" if is_valid_id(first8 + d)]
+        assert valid == [id_check_digit(first8)]
+
+
+def test_fake_ids_are_valid():
+    rng = random.Random(3)
+    assert all(is_valid_id(fake_national_id(rng)) for _ in range(10_000))
+
+
+def test_check_digit_rejects_bad_input():
+    for bad in ("1234567", "123456789", "1234567a"):
+        with pytest.raises(ValueError):
+            id_check_digit(bad)
+
+
+def test_fake_order_formats():
+    for seed in range(200):
+        o = fake_order(seed)
+        assert is_valid_id(o.national_id)
+        assert re.fullmatch(r"05[0-9]-\d{7}", o.phone)
+        assert o.email.endswith("@example.com")  # reserved domain: never a real mailbox
+        assert re.fullmatch(r"\d{6}", o.customer_number)  # 6 digits: cannot be the ID's first 8
+        assert re.fullmatch(r"\d{6}", o.order_number)
+        assert re.fullmatch(r"\d\d\.\d\d\.2026", o.order_date)
+        assert o.greeting == f"שלום {o.first_name}"
+        for text in (o.full_name, o.address, o.order_status, o.greeting):
+            assert unicodedata.is_normalized("NFC", text)
+
+
+def test_clean_order_username_has_no_name():
+    for seed in range(200):
+        o = fake_order(seed)
+        assert o.first_name_en not in o.username and o.surname_en not in o.username
+
+
+def test_same_seed_same_order():
+    assert fake_order(42) == fake_order(42)
+    assert fake_order(42) != fake_order(43)
+
+
+# --- generation-time checks ---------------------------------------------------
+
+def field(type_, bbox, label_bbox=None):
+    return RenderedField(type=type_, text="x", bbox=bbox,
+                         label_text="ל" if label_bbox else None, label_bbox=label_bbox)
+
+
+def test_hideable_field_wider_than_mask_is_refused():
+    wide = field("username", (0, 0, UNIFORM_MASK_WIDTH_PX + 1, 20))
+    with pytest.raises(GeneratorError, match="username"):
+        check_mask_widths([wide], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX)
+
+
+def test_wide_needed_field_is_allowed():
+    # A needed field is never hidden, so its width does not matter.
+    wide = field("order_status", (0, 0, UNIFORM_MASK_WIDTH_PX + 50, 20))
+    check_mask_widths([wide], SCENARIO.needed, UNIFORM_MASK_WIDTH_PX)
+
+
+def test_mask_over_a_label_is_refused():
+    fields = [field("national_id", (400, 0, 100, 20), label_bbox=(520, 0, 40, 20))]
+    with pytest.raises(GeneratorError, match="label"):
+        check_masks_cover_only_their_field(fields, [(0, (300, 0, 230, 20))])
+
+
+def test_mask_over_another_field_is_refused():
+    fields = [field("national_id", (400, 0, 100, 20)), field("customer_number", (200, 0, 100, 20))]
+    with pytest.raises(GeneratorError, match="customer_number"):
+        check_masks_cover_only_their_field(fields, [(0, (250, 0, 250, 20))])
+
+
+# --- rendering (needs Chromium) -----------------------------------------------
+
+@pytest.fixture(scope="module")
+def generated(tmp_path_factory):
+    pytest.importorskip("playwright")
+    from sharesafe.generator.build import generate_many
+    out = tmp_path_factory.mktemp("generated")
+    try:
+        labels = generate_many([1, 2, 3], out)
+    except Exception as e:  # Chromium not installed
+        if "Executable doesn't exist" in str(e):
+            pytest.skip("Chromium not installed: python -m playwright install chromium")
+        raise
+    return out, labels
+
+
+def test_label_files_follow_the_contract(generated):
+    from sharesafe.labels import load_label_file
+    out, _ = generated
+    for path in sorted(out.glob("*.json")):
+        lf = load_label_file(path)  # raises LabelError on anything outside contract v0.2
+        assert lf.kind == "clean" and lf.clues == ()
+        assert [v.name for v in lf.versions] == ["baseline_opaque"]
+
+
+def test_png_sizes_match_image_size(generated):
+    from PIL import Image
+    out, labels = generated
+    for lab in labels:
+        for name in (lab["image"], lab["versions"][0]["image"]):
+            with Image.open(out / name) as img:
+                assert list(img.size) == lab["image_size"]
+
+
+def test_all_template_fields_and_labels(generated):
+    _, labels = generated
+    expected_labels = {
+        "username": None, "greeting": None, "order_number": "מספר הזמנה", "date": "תאריך",
+        "order_status": "סטטוס", "full_name": "שם מלא", "national_id": "ת.ז.",
+        "customer_number": "מספר לקוח", "phone": "טלפון", "email": "דוא״ל", "address": "כתובת",
+    }
+    for lab in labels:
+        assert {f["type"]: f["label_text"] for f in lab["fields"]} == expected_labels
+
+
+def test_values_match_the_fake_order(generated):
+    _, labels = generated
+    for seed, lab in zip([1, 2, 3], labels):
+        o = fake_order(seed)
+        values = {f["type"]: f["value"] for f in lab["fields"]}
+        assert values["national_id"] == o.national_id
+        assert values["full_name"] == o.full_name
+        assert values["email"] == o.email
+        assert values["greeting"] == o.greeting
+
+
+def test_baseline_masks_exactly_the_protected_fields(generated):
+    _, labels = generated
+    for lab in labels:
+        types = {f["id"]: f["type"] for f in lab["fields"]}
+        masked = {types[m["field_id"]] for m in lab["versions"][0]["masks"]}
+        assert masked == set(SCENARIO.protected)
+        assert not masked & SCENARIO.needed
+
+
+def test_masks_are_uniform_right_anchored_and_cover_their_field(generated):
+    _, labels = generated
+    for lab in labels:
+        boxes = {f["id"]: f["bbox"] for f in lab["fields"]}
+        for m in lab["versions"][0]["masks"]:
+            fx, fy, fw, fh = boxes[m["field_id"]]
+            assert m["bbox"] == [fx + fw - UNIFORM_MASK_WIDTH_PX, fy, UNIFORM_MASK_WIDTH_PX, fh]
+
+
+def test_masked_pixels_are_opaque(generated):
+    from PIL import Image
+    out, labels = generated
+    for lab in labels:
+        version = lab["versions"][0]
+        with Image.open(out / version["image"]) as img:
+            img = img.convert("RGB")
+            for m in version["masks"]:
+                x, y, w, h = m["bbox"]
+                assert img.crop((x, y, x + w, y + h)).getcolors() == [(w * h, (0, 0, 0))]
+
+
+def test_every_hideable_field_fits_the_mask(generated):
+    _, labels = generated
+    for lab in labels:
+        for f in lab["fields"]:
+            if f["type"] not in SCENARIO.needed:
+                assert f["bbox"][2] <= UNIFORM_MASK_WIDTH_PX, f["type"]
+
+
+def test_attacker_view_never_shows_a_protected_value(generated):
+    # End to end with the MOCK view: what the attacker sees of a generated image
+    # holds none of the masked values.
+    from sharesafe.evaluation.mock_view import build_view
+    from sharesafe.labels import load_label_file
+    out, labels = generated
+    for lab in labels:
+        lf = load_label_file(out / lab["image"].replace(".png", ".json"))
+        view, _ = build_view(lf, "baseline_opaque")
+        visible = " ".join(t.text for t in view.texts)
+        for f in lf.fields:
+            if f.type in SCENARIO.protected:
+                assert f.value not in visible
+        assert len(view.masks) == len(SCENARIO.protected)
