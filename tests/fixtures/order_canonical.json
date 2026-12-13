@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "image": "order_canonical.png",
+  "image_size": [1080, 1920],
+  "template": "order_confirmation",
+  "scenario": "customer_service",
+  "kind": "real_clue",
+  "fields": [
+    {"id": "f1", "type": "greeting", "value": "שלום דנה", "bbox": [430, 100, 140, 32],
+     "label_text": null, "label_bbox": null},
+    {"id": "f2", "type": "national_id", "value": "123456782", "bbox": [410, 220, 160, 28],
+     "label_text": "ת.ז.", "label_bbox": [580, 220, 40, 28]},
+    {"id": "f3", "type": "customer_number", "value": "12345678", "bbox": [430, 260, 140, 28],
+     "label_text": "מספר לקוח", "label_bbox": [580, 260, 90, 28]},
+    {"id": "f4", "type": "full_name", "value": "דנה כהן", "bbox": [460, 300, 110, 28],
+     "label_text": "שם מלא", "label_bbox": [580, 300, 60, 28]},
+    {"id": "f5", "type": "username", "value": "@dana.cohen84", "bbox": [400, 340, 170, 28],
+     "label_text": null, "label_bbox": null},
+    {"id": "f6", "type": "phone", "value": "052-7654321", "bbox": [430, 380, 140, 28],
+     "label_text": "טלפון", "label_bbox": [580, 380, 50, 28]},
+    {"id": "f7", "type": "email", "value": "dana.cohen84@example.com", "bbox": [375, 420, 195, 28],
+     "label_text": "דוא\"ל", "label_bbox": [580, 420, 45, 28]},
+    {"id": "f8", "type": "address", "value": "הרצל 25, באר שבע", "bbox": [420, 460, 150, 28],
+     "label_text": "כתובת", "label_bbox": [580, 460, 50, 28]},
+    {"id": "f9", "type": "order_number", "value": "100245", "bbox": [490, 500, 80, 28],
+     "label_text": "מספר הזמנה", "label_bbox": [580, 500, 95, 28]},
+    {"id": "f10", "type": "date", "value": "13.12.2026", "bbox": [480, 540, 90, 28],
+     "label_text": "תאריך", "label_bbox": [580, 540, 50, 28]},
+    {"id": "f11", "type": "order_status", "value": "נשלחה", "bbox": [510, 580, 60, 28],
+     "label_text": "סטטוס", "label_bbox": [580, 580, 55, 28]}
+  ],
+  "clues": [
+    {"field_id": "f3", "route": "id_check_digit", "target_field": "f2", "is_real": true},
+    {"field_id": "f1", "route": "full_name", "target_field": "f4", "is_real": true},
+    {"field_id": "f5", "route": "full_name", "target_field": "f4", "is_real": true}
+  ],
+  "versions": [
+    {"name": "baseline_opaque", "image": "order_canonical.baseline_opaque.png",
+     "masks": [
+       {"field_id": "f2", "bbox": [370, 220, 200, 28], "style": "opaque"},
+       {"field_id": "f4", "bbox": [370, 300, 200, 28], "style": "opaque"},
+       {"field_id": "f6", "bbox": [370, 380, 200, 28], "style": "opaque"},
+       {"field_id": "f7", "bbox": [370, 420, 200, 28], "style": "opaque"},
+       {"field_id": "f8", "bbox": [370, 460, 200, 28], "style": "opaque"}
+     ]}
+  ]
+}
