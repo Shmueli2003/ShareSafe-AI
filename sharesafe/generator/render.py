@@ -86,7 +86,13 @@ class Renderer:
     def __enter__(self) -> "Renderer":
         from playwright.sync_api import sync_playwright
         self._pw = sync_playwright().start()
-        self._browser = self._pw.chromium.launch()
+        try:
+            self._browser = self._pw.chromium.launch()
+        except Exception:
+            # __exit__ is not called when __enter__ fails, so stop Playwright here;
+            # otherwise the next Renderer fails with "Sync API inside the asyncio loop".
+            self._pw.stop()
+            raise
         return self
 
     def render(self, page_html: str, png_path: Path) -> list[RenderedField]:
