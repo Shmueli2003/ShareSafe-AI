@@ -124,6 +124,8 @@ def parse_label_file(data: dict) -> LabelFile:
     if len(set(names)) != len(names):
         raise LabelError(f"duplicate version name in {names}")
 
+    _check_inside_image(fields, versions, (size[0], size[1]))
+
     return LabelFile(
         schema_version=SCHEMA_VERSION,
         image=_get(data, "image", "label file"),
@@ -147,6 +149,19 @@ def _check_kind(kind: str, clues: tuple[Clue, ...]) -> None:
         expected = "control"
     if kind != expected:
         raise LabelError(f"kind {kind!r} does not match the clues (expected {expected!r})")
+
+
+def _check_inside_image(fields: tuple[LabelField, ...], versions: tuple[Version, ...],
+                        size: tuple[int, int]) -> None:
+    """Every field, label and mask box lies inside the image (catches generator bugs)."""
+    boxes = [(f"field {f.id} bbox", f.bbox) for f in fields]
+    boxes += [(f"field {f.id} label_bbox", f.label_bbox) for f in fields if f.label_bbox]
+    boxes += [(f"version {v.name} mask {i} bbox", m.bbox)
+              for v in versions for i, m in enumerate(v.masks)]
+    width, height = size
+    for where, (x, y, w, h) in boxes:
+        if x + w > width or y + h > height:
+            raise LabelError(f"{where} is outside the {width}x{height} image: {[x, y, w, h]}")
 
 
 def _parse_field(raw: dict) -> LabelField:
@@ -193,11 +208,15 @@ def _parse_clue(index: int, raw: dict, field_ids: set[str]) -> Clue:
 def _parse_version(raw: dict, field_boxes: dict[str, BBox]) -> Version:
     name = _get(raw, "name", "version")
     masks = []
+    masked_fields = set()
     for i, m in enumerate(_get(raw, "masks", f"version {name}")):
         where = f"version {name} mask {i}"
         field_id = _get(m, "field_id", where)
         if field_id is not None and field_id not in field_boxes:
             raise LabelError(f"{where}: unknown field_id {field_id!r}")
+        if field_id is not None and field_id in masked_fields:
+            raise LabelError(f"{where}: field {field_id!r} has two masks in this version")
+        masked_fields.add(field_id)
         style = _get(m, "style", where)
         if style not in MASK_STYLES:
             raise LabelError(f"{where}: style must be one of {sorted(MASK_STYLES)}: {style!r}")

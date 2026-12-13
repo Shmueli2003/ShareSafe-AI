@@ -107,6 +107,15 @@ INVALID = {
     "kind_control_but_clue_is_real": (_set(["kind"], "control"), "kind"),
     "mask_unknown_field": (_set(["versions", 0, "masks", 0, "field_id"], "f42"), "f42"),
     "mask_style_presidio": (_set(["versions", 0, "masks", 0, "style"], "presidio"), "style"),
+    # image is 1080 x 1920
+    "field_outside_image": (_set(["fields", 2, "bbox"], [1000, 260, 140, 28]), "outside"),
+    "label_outside_image": (_set(["fields", 1, "label_bbox"], [580, 1900, 40, 28]), "outside"),
+    "mask_outside_image": (
+        lambda d: d["versions"][0]["masks"].append(
+            {"field_id": None, "bbox": [1000, 900, 200, 28], "style": "opaque"}), "outside"),
+    "same_field_masked_twice_in_a_version": (
+        lambda d: d["versions"][0]["masks"].append(
+            {"field_id": "f2", "bbox": [370, 220, 200, 28], "style": "blur"}), "f2"),
     # the mask says it hides f2 but sits elsewhere: f2 would be both visible and "masked"
     "mask_does_not_overlap_its_field": (
         _set(["versions", 0, "masks", 0, "bbox"], [370, 900, 200, 28]), "overlap"),
