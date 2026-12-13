@@ -1,0 +1,15 @@
+[project]
+name = "sharesafe"
+version = "0.1.0"
+description = "ShareSafe AI: attack an already-masked image, then hide the minimal set of clues that enabled reconstruction."
+# Target Python 3.12 (pending the team's decision); the core uses only the standard library so far.
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
