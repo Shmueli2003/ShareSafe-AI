@@ -18,6 +18,7 @@ from pathlib import Path
 
 from sharesafe.config import SCENARIOS, UNIFORM_MASK_WIDTH_PX
 from sharesafe.contracts import BBox, boxes_overlap, uniform_mask_bbox
+from sharesafe.generator.clues import plant
 from sharesafe.generator.fake_data import FakeOrder, fake_order
 from sharesafe.generator.render import Renderer, RenderedField, fill_template
 
@@ -87,17 +88,19 @@ def draw_masks(src: Path, dst: Path, boxes: list[BBox]) -> None:
         img.save(dst)
 
 
-def generate_order(seed: int, out_dir: Path, renderer: Renderer) -> dict:
-    """Render one clean order confirmation; write its PNGs and label file; return the label dict."""
+def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = "clean") -> dict:
+    """Render one order confirmation of the given variant (see clues.VARIANTS);
+    write its PNGs and label file; return the label dict."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    name = f"order_{seed:04d}"
+    name = f"order_{seed:04d}" if variant == "clean" else f"order_{seed:04d}_{variant}"
     original = out_dir / f"{name}.png"
     scenario = SCENARIOS[SCENARIO]
 
     from PIL import Image
 
-    order = fake_order(seed)
+    order, clues, kind = plant(fake_order(seed), variant, seed)
     fields = renderer.render(fill_template(TEMPLATE, template_values(order)), original)
+    field_ids = {f.type: f"f{i + 1}" for i, f in enumerate(fields)}  # one field per type in this template
     with Image.open(original) as img:
         image_size = list(img.size)  # [w, h]
 
@@ -119,7 +122,7 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer) -> dict:
         "image_size": image_size,
         "template": TEMPLATE,
         "scenario": SCENARIO,
-        "kind": "clean",  # task #4 adds real_clue and control
+        "kind": kind,
         "fields": [
             {
                 "id": f"f{i + 1}",
@@ -131,7 +134,11 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer) -> dict:
             }
             for i, f in enumerate(fields)
         ],
-        "clues": [],
+        "clues": [
+            {"field_id": field_ids[c.field_type], "route": c.route,
+             "target_field": field_ids[c.target_type], "is_real": c.is_real}
+            for c in clues
+        ],
         "versions": [{
             "name": "baseline_opaque",
             "image": masked_name,
@@ -144,6 +151,6 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer) -> dict:
     return labels
 
 
-def generate_many(seeds: list[int], out_dir: Path) -> list[dict]:
+def generate_many(seeds: list[int], out_dir: Path, variant: str = "clean") -> list[dict]:
     with Renderer() as renderer:
-        return [generate_order(seed, out_dir, renderer) for seed in seeds]
+        return [generate_order(seed, out_dir, renderer, variant) for seed in seeds]
