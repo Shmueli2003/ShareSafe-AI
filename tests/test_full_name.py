@@ -50,6 +50,8 @@ def test_no_first_name_without_a_greeting_followed_by_a_word(text):
     ("@sunflower", ["sunflower"]),
     ("@84", []),
     ("support@example.com @dana.cohen84", ["support", "dana", "cohen"]),  # email and handle on one line
+    ("@dana cohen84", ["dana", "cohen"]),         # OCR read the dot as a space
+    ("support@cohen.co.il", ["support"]),         # an email's domain is not a name
     ("", []),
 ])
 def test_name_tokens(text, expected):
@@ -81,6 +83,10 @@ def test_unknown_word_has_no_spelling():
 ])
 def test_surname_from_tokens(tokens, surname):
     assert surname_from_tokens(tokens) == surname
+
+
+def test_surname_from_a_username_split_by_ocr():
+    assert surname_from_tokens(name_tokens("@avraham cohen84")) == "כהן"
 
 
 def test_name_table_is_well_formed():

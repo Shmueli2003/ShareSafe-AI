@@ -25,7 +25,6 @@ GREETINGS = ("שלום", "היי", "הי")
 HEBREW_WORD = re.compile(r"[א-ת]+")  # Hebrew letters only; drops punctuation
 LATIN_WORD = re.compile(r"[A-Za-z]+")
 EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")  # group 1: the part before @
-HANDLE = re.compile(r"@([A-Za-z0-9._-]+)")                              # group 1: the handle
 
 
 def strip_niqqud(text: str) -> str:
@@ -44,22 +43,18 @@ def first_name_from_greeting(text: str) -> str | None:
 
 
 def name_tokens(text: str) -> list[str]:
-    """Latin name parts of a username or email, lower case, in order.
+    """Latin name parts of a username or email, lower case, in reading order.
 
     "@dana.cohen84" and "dana.cohen84@example.com" both give ["dana", "cohen"].
-    The text may hold more than the handle (e.g. a whole line): every email
-    gives its part before @, then every @handle in the rest of the text gives
-    the handle. With no email and no handle, the whole text is taken as a bare
-    username. Sources are split on anything that is not a letter (dots,
-    underscores, digits). Single letters (initials) are dropped: they cannot be
-    matched to a name.
+    Each email is first replaced by its part before @, so its domain is never
+    read as a name ("support@cohen.co.il" gives only "support"). Then every
+    Latin word in the text counts, so a handle that OCR split ("@dana cohen84")
+    still gives both parts. Words are split on anything that is not a letter
+    (dots, underscores, digits, spaces). Single letters (initials) are dropped:
+    they cannot be matched to a name.
     """
-    sources = [m.group(1) for m in EMAIL.finditer(text)]
-    rest = EMAIL.sub(" ", text)  # so an email's domain is not read as a handle
-    sources += [m.group(1) for m in HANDLE.finditer(rest)]
-    if not sources:
-        sources = [text]
-    return [w.lower() for source in sources for w in LATIN_WORD.findall(source) if len(w) >= 2]
+    without_domains = EMAIL.sub(r"\1", text)
+    return [w.lower() for w in LATIN_WORD.findall(without_domains) if len(w) >= 2]
 
 
 def most_common_spelling(latin_surname: str) -> str | None:
