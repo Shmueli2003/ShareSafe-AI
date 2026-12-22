@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 
+from sharesafe import config
 from sharesafe.attack.routes.name_tables import SURNAME_SPELLINGS  # MOCK: small hand-written table
 from sharesafe.contracts import AttackerView, Guess
 
@@ -39,26 +40,38 @@ def name_tokens(text: str) -> list[str]:
     """Latin name parts of a username or email, lower case, in order.
 
     "@dana.cohen84" and "dana.cohen84@example.com" both give ["dana", "cohen"].
-    The text may hold more than the handle (e.g. a whole line): an email gives
-    its part before @, otherwise an @handle gives the handle, otherwise the
-    whole text is taken as a bare username. The source is split on anything
-    that is not a letter (dots, underscores, digits). Single letters (initials)
-    are dropped: they cannot be matched to a name.
+    The text may hold more than the handle (e.g. a whole line): every email
+    gives its part before @, then every @handle in the rest of the text gives
+    the handle. With no email and no handle, the whole text is taken as a bare
+    username. Sources are split on anything that is not a letter (dots,
+    underscores, digits). Single letters (initials) are dropped: they cannot be
+    matched to a name.
     """
-    match = EMAIL.search(text) or HANDLE.search(text)
-    source = match.group(1) if match else text
-    return [w.lower() for w in LATIN_WORD.findall(source) if len(w) >= 2]
+    sources = [m.group(1) for m in EMAIL.finditer(text)]
+    rest = EMAIL.sub(" ", text)  # so an email's domain is not read as a handle
+    sources += [m.group(1) for m in HANDLE.finditer(rest)]
+    if not sources:
+        sources = [text]
+    return [w.lower() for source in sources for w in LATIN_WORD.findall(source) if len(w) >= 2]
 
 
 def most_common_spelling(latin_surname: str) -> str | None:
     """The most common Hebrew spelling of a known Latin surname, or None."""
+    if not config.USE_SMALL_NAME_TABLES:
+        raise NotImplementedError(
+            "only the small hand-written surname table exists (MOCK); "
+            "a real name-frequency list is not available yet")
     spellings = SURNAME_SPELLINGS.get(latin_surname.lower())
     return spellings[0] if spellings else None
 
 
 def surname_from_tokens(tokens: list[str]) -> str | None:
-    """The Hebrew surname of the first name part that is a known surname, or None."""
-    for token in tokens:
+    """The Hebrew surname of the last name part that is a known surname, or None.
+
+    The last one, because usernames usually read first.last: in "avraham.cohen"
+    both parts are known surnames, and "cohen" is the surname.
+    """
+    for token in reversed(tokens):
         hebrew = most_common_spelling(token)
         if hebrew is not None:
             return hebrew

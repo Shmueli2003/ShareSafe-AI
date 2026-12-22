@@ -1,8 +1,17 @@
-"""Route (b) full name, first step: name parts from a greeting and a username (task #5)."""
+"""Route (b): full name from a greeting and a username (task #5)."""
 
 import pytest
 
-from sharesafe.attack.routes.full_name import first_name_from_greeting, name_tokens
+from sharesafe import config
+from sharesafe.attack.routes.full_name import (
+    FullNameRoute,
+    first_name_from_greeting,
+    most_common_spelling,
+    name_tokens,
+    surname_from_tokens,
+)
+from sharesafe.attack.routes.name_tables import SURNAME_SPELLINGS
+from sharesafe.contracts import AttackerView, Guess, MaskRegion, TextRegion
 
 
 # --- first name from a Hebrew greeting ----------------------------------------
@@ -39,6 +48,7 @@ def test_no_first_name_without_a_greeting_followed_by_a_word(text):
     ("@d.cohen", ["cohen"]),                          # a single letter is not a name part
     ("@sunflower", ["sunflower"]),
     ("@84", []),
+    ("support@example.com @dana.cohen84", ["support", "dana", "cohen"]),  # email and handle on one line
     ("", []),
 ])
 def test_name_tokens(text, expected):
@@ -46,15 +56,6 @@ def test_name_tokens(text, expected):
 
 
 # --- surname: transliteration table and most common spelling (MOCK tables) ----
-
-from sharesafe.attack.routes.full_name import (  # noqa: E402
-    FullNameRoute,
-    most_common_spelling,
-    surname_from_tokens,
-)
-from sharesafe.attack.routes.name_tables import SURNAME_SPELLINGS  # noqa: E402
-from sharesafe.contracts import AttackerView, Guess, MaskRegion, TextRegion  # noqa: E402
-
 
 @pytest.mark.parametrize("latin, hebrew", [
     ("cohen", "כהן"),          # canonical: cohen -> כהן / כוהן / קוהן, most common first
@@ -73,6 +74,7 @@ def test_unknown_word_has_no_spelling():
 @pytest.mark.parametrize("tokens, surname", [
     (["dana", "cohen"], "כהן"),
     (["cohen", "dana"], "כהן"),     # the surname need not be last
+    (["avraham", "cohen"], "כהן"),  # first.last: the last known surname wins over a name that is also a surname
     (["sunflower"], None),          # neutral username: no surname
     ([], None),
 ])
@@ -164,3 +166,9 @@ def test_greeting_and_username_in_one_region_give_a_guess_on_that_region():
     # e.g. "שלום דנה (@dana.cohen84)" read as one line: hiding that one region defeats the guess
     v = view([text("t1", "שלום דנה (@dana.cohen84)")], [mask("m1", "full_name", 300)])
     assert ROUTE.run(v) == [name_guess("m1", "דנה כהן", ("t1",))]
+
+
+def test_the_small_name_table_is_used_only_while_its_mock_flag_is_on(monkeypatch):
+    monkeypatch.setattr(config, "USE_SMALL_NAME_TABLES", False)
+    with pytest.raises(NotImplementedError, match="name-frequency list"):
+        most_common_spelling("cohen")

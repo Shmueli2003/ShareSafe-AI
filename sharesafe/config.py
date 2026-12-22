@@ -28,5 +28,6 @@ USE_LABEL_VIEW = True
 
 # MOCK: route (b) uses a small hand-written surname transliteration table
 # (sharesafe/attack/routes/name_tables.py), as the prototype card allows.
-# Set to False once a real name-frequency list replaces it.
+# Set to False once a real name-frequency list replaces it; until then,
+# False makes route (b) stop with a clear error instead of using the mock.
 USE_SMALL_NAME_TABLES = True
