@@ -144,18 +144,22 @@ def rendered(tmp_path_factory):
     return out, labels
 
 
-def first_id_guess(out, label: dict):
+def first_guess(out, label: dict, field_type: str):
     """Run the attack on the MOCK view of the baseline version; return
-    (first guess for the mask over the ID, true ID)."""
+    (first guess for the mask over the field of this type, its true value)."""
     from sharesafe.attack.engine import run_attack
     from sharesafe.evaluation.mock_view import build_view
     from sharesafe.labels import load_label_file
     lf = load_label_file(out / label["image"].replace(".png", ".json"))
     view, region_to_field = build_view(lf, "baseline_opaque")
-    id_field = next(f for f in lf.fields if f.type == "national_id")
-    id_mask = next(r for r, f in region_to_field.items() if f == id_field.id and r.startswith("m"))
-    guesses = [g for g in run_attack(view) if g.target_mask_id == id_mask]
-    return (guesses[0].value if guesses else None), id_field.value
+    field = next(f for f in lf.fields if f.type == field_type)
+    mask = next(r for r, f in region_to_field.items() if f == field.id and r.startswith("m"))
+    guesses = [g for g in run_attack(view) if g.target_mask_id == mask]
+    return (guesses[0].value if guesses else None), field.value
+
+
+def first_id_guess(out, label: dict):
+    return first_guess(out, label, "national_id")
 
 
 def test_label_files_record_the_planted_clue(rendered):
@@ -217,3 +221,34 @@ def test_attack_is_wrong_on_a_control_case(rendered):
     for lab in labels["id_control"]:
         guess, true_id = first_id_guess(out, lab)
         assert guess is not None and guess != true_id
+
+
+# --- route (b) end to end -------------------------------------------------------
+
+def test_attack_rebuilds_the_full_name_from_a_name_clue(rendered):
+    out, labels = rendered
+    for lab in labels["name_clue"]:
+        guess, true_name = first_guess(out, lab, "full_name")
+        assert guess == true_name
+
+
+def test_attack_is_wrong_on_a_name_control(rendered):
+    out, labels = rendered
+    for lab in labels["name_control"]:
+        guess, true_name = first_guess(out, lab, "full_name")
+        assert guess is not None and guess != true_name
+
+
+def test_attack_rebuilds_both_fields_on_the_demo(rendered):
+    # The demo screenshot of the prototype card: both reconstructions, each the first guess for its mask.
+    out, labels = rendered
+    (lab,) = labels["demo"]
+    assert first_guess(out, lab, "national_id") == ("123456782", "123456782")
+    assert first_guess(out, lab, "full_name") == ("דנה כהן", "דנה כהן")
+
+
+def test_no_full_name_guess_on_clean_or_id_images(rendered):
+    out, labels = rendered
+    for variant in ("id_clue", "id_control", "demo_control"):
+        for lab in labels[variant]:
+            assert first_guess(out, lab, "full_name")[0] is None
