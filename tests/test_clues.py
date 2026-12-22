@@ -94,16 +94,25 @@ def test_demo_is_the_canonical_screenshot():
     assert kind == "real_clue" and len(clues) == 3 and all(c.is_real for c in clues)
 
 
-def test_prototype_set_has_five_of_each_type_plus_the_demo():
+def test_demo_control_is_the_canonical_control():
+    order = fake_order(21)
+    planted, clues, kind = plant(order, "demo_control", 21)
+    assert planted.customer_number == "48151623"
+    assert "48151623" + id_check_digit("48151623") == "481516235" != planted.national_id
+    assert kind == "control" and [c.is_real for c in clues] == [False]
+
+
+def test_prototype_set_has_five_of_each_type_plus_the_demo_pair():
     from collections import Counter
     from sharesafe.generator.build import PROTOTYPE_SET
     kinds = Counter(plant(fake_order(seed), variant, seed)[2] for seed, variant in PROTOTYPE_SET)
     variants = Counter(variant for _, variant in PROTOTYPE_SET)
-    assert len(PROTOTYPE_SET) == 21
+    assert len(PROTOTYPE_SET) == 22
     assert variants["id_clue"] == variants["name_clue"] == variants["clean"] == 5
     assert variants["id_control"] + variants["name_control"] == 5
-    assert kinds == {"real_clue": 11, "control": 5, "clean": 5}
-    assert len({seed for seed, _ in PROTOTYPE_SET}) == 21  # one seed per image: no repeated orders
+    assert variants["demo"] == variants["demo_control"] == 1
+    assert kinds == {"real_clue": 11, "control": 6, "clean": 5}
+    assert len({seed for seed, _ in PROTOTYPE_SET}) == 22  # one seed per image: no repeated orders
 
 
 def test_planting_is_reproducible():
@@ -127,6 +136,7 @@ def rendered(tmp_path_factory):
         labels = {v: generate_many([1, 2, 3], out, v)
                   for v in ("id_clue", "id_control", "name_clue", "name_control")}
         labels["demo"] = generate_many([0], out, "demo")
+        labels["demo_control"] = generate_many([21], out, "demo_control")
     except Exception as e:  # Chromium not installed
         if "Executable doesn't exist" in str(e):
             pytest.skip("Chromium not installed: python -m playwright install chromium")
@@ -156,6 +166,9 @@ def test_label_files_record_the_planted_clue(rendered):
         "id_control": ("control", False, [("customer_number", "national_id")]),
         "name_clue": ("real_clue", True, [("greeting", "full_name"), ("username", "full_name")]),
         "name_control": ("control", False, [("greeting", "full_name"), ("username", "full_name")]),
+        "demo": ("real_clue", True, [("customer_number", "national_id"),
+                                     ("greeting", "full_name"), ("username", "full_name")]),
+        "demo_control": ("control", False, [("customer_number", "national_id")]),
     }
     for variant, (kind, is_real, pairs) in expected.items():
         for lab in labels[variant]:
@@ -183,6 +196,13 @@ def test_attack_rebuilds_the_demo_id(rendered):
     out, labels = rendered
     (lab,) = labels["demo"]
     assert first_id_guess(out, lab) == ("123456782", "123456782")
+
+
+def test_attack_is_wrong_on_the_demo_control(rendered):
+    out, labels = rendered
+    (lab,) = labels["demo_control"]
+    guess, true_id = first_id_guess(out, lab)
+    assert guess == "481516235" != true_id
 
 
 def test_attack_rebuilds_the_id_from_a_real_clue(rendered):

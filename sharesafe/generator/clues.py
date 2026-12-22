@@ -15,6 +15,9 @@ prototype card:
 - "demo":       the canonical demo screenshot of the prototype card: Dana Cohen,
                 customer number 12345678 (ID 123456782) and @dana.cohen84, so
                 both routes succeed on one image.
+- "demo_control": the canonical control case of the demo (step 5): customer
+                number 48151623, unrelated to the ID, so route (a) guesses
+                481516235 and is wrong.
 
 is_real tells whether the clue, used by its route, really rebuilds the hidden
 field. In a control case every clue of the route is marked False (in
@@ -32,7 +35,7 @@ from dataclasses import dataclass, replace
 
 from sharesafe.generator.fake_data import SURNAMES, FakeOrder
 
-VARIANTS = ("clean", "id_clue", "id_control", "name_clue", "name_control", "demo")
+VARIANTS = ("clean", "id_clue", "id_control", "name_clue", "name_control", "demo", "demo_control")
 
 @dataclass(frozen=True)
 class PlantedClue:
@@ -41,6 +44,8 @@ class PlantedClue:
     route: str
     is_real: bool     # True: planted real clue; False: control case
 
+
+DEMO_CONTROL_NUMBER = "48151623"  # the prototype card's control: completes to 481516235
 
 # (visible clue field, hidden target field, route)
 ID_CLUE = ("customer_number", "national_id", "id_check_digit")
@@ -86,5 +91,10 @@ def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[P
                        national_id="123456782", customer_number="12345678",
                        username="@dana.cohen84", email="dana.cohen84@example.com")
         return demo, _clues([ID_CLUE, *NAME_CLUES], True), "real_clue"
+
+    if variant == "demo_control":
+        if order.national_id.startswith(DEMO_CONTROL_NUMBER):  # practically never; keeps the case a control
+            raise ValueError(f"seed {seed}: the ID starts with {DEMO_CONTROL_NUMBER}; pick another seed")
+        return replace(order, customer_number=DEMO_CONTROL_NUMBER), _clues([ID_CLUE], False), "control"
 
     raise ValueError(f"unknown variant {variant!r}; expected one of {VARIANTS}")

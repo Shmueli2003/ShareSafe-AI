@@ -157,7 +157,8 @@ def generate_many(seeds: list[int], out_dir: Path, variant: str = "clean") -> li
 
 
 # The prototype set (prototype card, "Data"): 20 screenshots, 5 of each type,
-# plus the canonical demo screenshot. Controls mix both routes.
+# plus the canonical demo screenshot and its canonical control (48151623).
+# Controls mix both routes.
 PROTOTYPE_SET = (
     [(seed, "id_clue") for seed in range(1, 6)]
     + [(seed, "name_clue") for seed in range(6, 11)]
@@ -165,6 +166,7 @@ PROTOTYPE_SET = (
     + [(seed, "name_control") for seed in range(14, 16)]
     + [(seed, "clean") for seed in range(16, 21)]
     + [(0, "demo")]
+    + [(21, "demo_control")]
 )
 
 
