@@ -49,3 +49,22 @@ def test_control_customer_number_gives_a_wrong_guess():
 
     assert first.value == "481516235"
     assert first.value != labels.field("f2").value                 # wrong guess
+
+
+def test_routes_run_in_the_fixed_order():
+    from sharesafe.attack.engine import ROUTES
+    from sharesafe.contracts import ROUTE_ORDER
+    names = tuple(route.name for route in ROUTES)
+    assert names == ("id_check_digit", "full_name")
+    assert names == ROUTE_ORDER[:len(names)]
+
+
+def test_full_name_is_reconstructed_from_the_greeting_and_the_username():
+    labels, view, region_to_field, guesses = attack_fixture("12345678", is_real=True)
+
+    name_mask = next(m for m in view.masks if region_to_field[m.id] == "f4")
+    name_guesses = [g for g in guesses if g.target_mask_id == name_mask.id and g.route == "full_name"]
+
+    assert [g.value for g in name_guesses] == ["דנה כהן"]
+    assert sorted(region_to_field[c] for c in name_guesses[0].clue_ids) == ["f1", "f5"]  # greeting, username
+    assert name_guesses[0].value == labels.field("f4").value                            # correct reconstruction
