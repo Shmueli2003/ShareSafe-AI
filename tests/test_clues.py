@@ -137,6 +137,7 @@ def rendered(tmp_path_factory):
                   for v in ("id_clue", "id_control", "name_clue", "name_control")}
         labels["demo"] = generate_many([0], out, "demo")
         labels["demo_control"] = generate_many([21], out, "demo_control")
+        labels["clean"] = generate_many([1, 2, 3], out, "clean")
     except Exception as e:  # Chromium not installed
         if "Executable doesn't exist" in str(e):
             pytest.skip("Chromium not installed: python -m playwright install chromium")
@@ -249,6 +250,6 @@ def test_attack_rebuilds_both_fields_on_the_demo(rendered):
 
 def test_no_full_name_guess_on_clean_or_id_images(rendered):
     out, labels = rendered
-    for variant in ("id_clue", "id_control", "demo_control"):
+    for variant in ("clean", "id_clue", "id_control", "demo_control"):
         for lab in labels[variant]:
             assert first_guess(out, lab, "full_name")[0] is None
