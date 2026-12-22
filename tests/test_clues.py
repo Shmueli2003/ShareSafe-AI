@@ -1,4 +1,4 @@
-"""Task #4: planting the ID clue and its control case.
+"""Task #4: planting clues and control cases (ID and full name), the demo image and the prototype set.
 
 The fake-order tests run without extras. The rendering tests need the
 generator extras and Chromium (see tests/test_generator.py) and are skipped
@@ -10,7 +10,7 @@ import re
 import pytest
 
 from sharesafe.generator.clues import VARIANTS, plant
-from sharesafe.generator.fake_data import fake_order, id_check_digit
+from sharesafe.generator.fake_data import SURNAMES, fake_order, id_check_digit
 
 SEEDS = range(200)
 
@@ -54,6 +54,58 @@ def test_only_the_customer_number_changes():
             assert planted.order_number == order.order_number
 
 
+SURNAME_EN = {he: en for he, en in SURNAMES}
+
+
+def username_parts(username: str) -> list[str]:
+    return username.lstrip("@").rstrip("0123456789").split(".")
+
+
+def test_name_clue_username_carries_the_first_name_and_surname():
+    for seed in SEEDS:
+        order = fake_order(seed)
+        planted, clues, kind = plant(order, "name_clue", seed)
+        assert re.fullmatch(r"@[a-z]+\.[a-z]+\d{2}", planted.username)
+        assert username_parts(planted.username) == [order.first_name_en, SURNAME_EN[order.surname]]
+        assert planted.greeting == f"שלום {order.first_name}"
+        assert kind == "real_clue"
+        assert [(c.field_type, c.target_type, c.route, c.is_real) for c in clues] == [
+            ("greeting", "full_name", "full_name", True), ("username", "full_name", "full_name", True)]
+        # Only the username changes; the customer number stays a 6-digit non-clue.
+        assert planted.customer_number == order.customer_number
+
+
+def test_name_control_username_carries_another_surname():
+    for seed in SEEDS:
+        order = fake_order(seed)
+        planted, clues, kind = plant(order, "name_control", seed)
+        first, last = username_parts(planted.username)
+        assert first == order.first_name_en
+        assert last != order.surname_en and last in SURNAME_EN.values()  # looks like a real surname
+        assert kind == "control"
+        assert [c.is_real for c in clues] == [False, False]
+
+
+def test_demo_is_the_canonical_screenshot():
+    planted, clues, kind = plant(fake_order(0), "demo", 0)
+    assert (planted.greeting, planted.username, planted.full_name) == ("שלום דנה", "@dana.cohen84", "דנה כהן")
+    assert (planted.customer_number, planted.national_id) == ("12345678", "123456782")
+    assert id_check_digit("12345678") == "2"
+    assert kind == "real_clue" and len(clues) == 3 and all(c.is_real for c in clues)
+
+
+def test_prototype_set_has_five_of_each_type_plus_the_demo():
+    from collections import Counter
+    from sharesafe.generator.build import PROTOTYPE_SET
+    kinds = Counter(plant(fake_order(seed), variant, seed)[2] for seed, variant in PROTOTYPE_SET)
+    variants = Counter(variant for _, variant in PROTOTYPE_SET)
+    assert len(PROTOTYPE_SET) == 21
+    assert variants["id_clue"] == variants["name_clue"] == variants["clean"] == 5
+    assert variants["id_control"] + variants["name_control"] == 5
+    assert kinds == {"real_clue": 11, "control": 5, "clean": 5}
+    assert len({seed for seed, _ in PROTOTYPE_SET}) == 21  # one seed per image: no repeated orders
+
+
 def test_planting_is_reproducible():
     for variant in VARIANTS:
         assert plant(fake_order(5), variant, 5) == plant(fake_order(5), variant, 5)
@@ -72,7 +124,9 @@ def rendered(tmp_path_factory):
     from sharesafe.generator.build import generate_many
     out = tmp_path_factory.mktemp("clues")
     try:
-        labels = {v: generate_many([1, 2, 3], out, v) for v in ("id_clue", "id_control")}
+        labels = {v: generate_many([1, 2, 3], out, v)
+                  for v in ("id_clue", "id_control", "name_clue", "name_control")}
+        labels["demo"] = generate_many([0], out, "demo")
     except Exception as e:  # Chromium not installed
         if "Executable doesn't exist" in str(e):
             pytest.skip("Chromium not installed: python -m playwright install chromium")
@@ -97,14 +151,38 @@ def first_id_guess(out, label: dict):
 def test_label_files_record_the_planted_clue(rendered):
     from sharesafe.labels import load_label_file
     out, labels = rendered
-    for variant, expected_kind, is_real in (("id_clue", "real_clue", True), ("id_control", "control", False)):
+    expected = {
+        "id_clue": ("real_clue", True, [("customer_number", "national_id")]),
+        "id_control": ("control", False, [("customer_number", "national_id")]),
+        "name_clue": ("real_clue", True, [("greeting", "full_name"), ("username", "full_name")]),
+        "name_control": ("control", False, [("greeting", "full_name"), ("username", "full_name")]),
+    }
+    for variant, (kind, is_real, pairs) in expected.items():
         for lab in labels[variant]:
             lf = load_label_file(out / lab["image"].replace(".png", ".json"))  # also checks kind vs clues
-            assert lf.kind == expected_kind
-            (clue,) = lf.clues
-            assert lf.field(clue.field_id).type == "customer_number"
-            assert lf.field(clue.target_field).type == "national_id"
-            assert clue.is_real is is_real
+            assert lf.kind == kind
+            assert [(lf.field(c.field_id).type, lf.field(c.target_field).type) for c in lf.clues] == pairs
+            assert all(c.is_real is is_real for c in lf.clues)
+
+
+def test_name_clue_fields_stay_visible_and_the_full_name_is_masked(rendered):
+    # What route (b) needs: the greeting and the username visible, the full name under a mask.
+    from sharesafe.evaluation.mock_view import build_view
+    from sharesafe.labels import load_label_file
+    out, labels = rendered
+    for lab in labels["name_clue"] + labels["demo"]:
+        lf = load_label_file(out / lab["image"].replace(".png", ".json"))
+        view, region_to_field = build_view(lf, "baseline_opaque")
+        visible = {t.text for t in view.texts}
+        by_type = {f.type: f for f in lf.fields}
+        assert by_type["greeting"].value in visible and by_type["username"].value in visible
+        assert by_type["full_name"].id in {region_to_field[m.id] for m in view.masks}
+
+
+def test_attack_rebuilds_the_demo_id(rendered):
+    out, labels = rendered
+    (lab,) = labels["demo"]
+    assert first_id_guess(out, lab) == ("123456782", "123456782")
 
 
 def test_attack_rebuilds_the_id_from_a_real_clue(rendered):

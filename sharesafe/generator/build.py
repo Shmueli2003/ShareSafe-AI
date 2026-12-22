@@ -154,3 +154,20 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = 
 def generate_many(seeds: list[int], out_dir: Path, variant: str = "clean") -> list[dict]:
     with Renderer() as renderer:
         return [generate_order(seed, out_dir, renderer, variant) for seed in seeds]
+
+
+# The prototype set (prototype card, "Data"): 20 screenshots, 5 of each type,
+# plus the canonical demo screenshot. Controls mix both routes.
+PROTOTYPE_SET = (
+    [(seed, "id_clue") for seed in range(1, 6)]
+    + [(seed, "name_clue") for seed in range(6, 11)]
+    + [(seed, "id_control") for seed in range(11, 14)]
+    + [(seed, "name_control") for seed in range(14, 16)]
+    + [(seed, "clean") for seed in range(16, 21)]
+    + [(0, "demo")]
+)
+
+
+def generate_prototype_set(out_dir: Path) -> list[dict]:
+    with Renderer() as renderer:
+        return [generate_order(seed, out_dir, renderer, variant) for seed, variant in PROTOTYPE_SET]

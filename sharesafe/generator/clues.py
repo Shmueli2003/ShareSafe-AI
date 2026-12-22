@@ -8,7 +8,18 @@ prototype card:
 - "id_control": control case for route (a): the customer number has 8 digits,
                 looks like the same kind of clue, but is unrelated to the ID,
                 so the attacker's guess is wrong.
-The name clue (greeting + username) comes next in this task.
+- "name_clue":  real clue for route (b): the greeting gives the first name and
+                the username "@first.lastNN" gives the surname.
+- "name_control": control case for route (b): the same greeting, but the
+                username carries another surname, so the full-name guess is wrong.
+- "demo":       the canonical demo screenshot of the prototype card: Dana Cohen,
+                customer number 12345678 (ID 123456782) and @dana.cohen84, so
+                both routes succeed on one image.
+
+is_real tells whether the clue, used by its route, really rebuilds the hidden
+field. In a control case every clue of the route is marked False (in
+name_control the greeting is a true first name, but the full-name guess that
+needs it is still wrong).
 
 Each planted clue is recorded for the label file (field types here; the
 builder turns them into field ids once the page is rendered).
@@ -19,10 +30,9 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, replace
 
-from sharesafe.generator.fake_data import FakeOrder
+from sharesafe.generator.fake_data import SURNAMES, FakeOrder
 
-VARIANTS = ("clean", "id_clue", "id_control")
-
+VARIANTS = ("clean", "id_clue", "id_control", "name_clue", "name_control", "demo")
 
 @dataclass(frozen=True)
 class PlantedClue:
@@ -32,14 +42,22 @@ class PlantedClue:
     is_real: bool     # True: planted real clue; False: control case
 
 
+# (visible clue field, hidden target field, route)
+ID_CLUE = ("customer_number", "national_id", "id_check_digit")
+NAME_CLUES = (("greeting", "full_name", "full_name"), ("username", "full_name", "full_name"))
+
+
+def _clues(specs, is_real: bool) -> tuple[PlantedClue, ...]:
+    return tuple(PlantedClue(*spec, is_real=is_real) for spec in specs)
+
+
 def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[PlantedClue, ...], str]:
     """Return (order with the clue, its clues, kind) for one variant."""
     if variant == "clean":
         return order, (), "clean"
 
     if variant == "id_clue":
-        clue = PlantedClue("customer_number", "national_id", "id_check_digit", is_real=True)
-        return replace(order, customer_number=order.national_id[:8]), (clue,), "real_clue"
+        return replace(order, customer_number=order.national_id[:8]), _clues([ID_CLUE], True), "real_clue"
 
     if variant == "id_control":
         # Any 8 digits other than the ID's first 8 complete to a different valid
@@ -48,7 +66,25 @@ def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[P
         number = order.national_id[:8]
         while number == order.national_id[:8]:
             number = f"{rng.randrange(10**8):08d}"
-        clue = PlantedClue("customer_number", "national_id", "id_check_digit", is_real=False)
-        return replace(order, customer_number=number), (clue,), "control"
+        return replace(order, customer_number=number), _clues([ID_CLUE], False), "control"
+
+    if variant == "name_clue":
+        rng = random.Random(seed * 1000 + 2)
+        username = f"@{order.first_name_en}.{order.surname_en}{rng.randrange(10, 100)}"
+        return replace(order, username=username), _clues(NAME_CLUES, True), "real_clue"
+
+    if variant == "name_control":
+        # A surname from the same list, but not the customer's: the attacker
+        # rebuilds a full name that looks right and is wrong.
+        rng = random.Random(seed * 1000 + 3)
+        other_en = rng.choice([en for _, en in SURNAMES if en != order.surname_en])
+        username = f"@{order.first_name_en}.{other_en}{rng.randrange(10, 100)}"
+        return replace(order, username=username), _clues(NAME_CLUES, False), "control"
+
+    if variant == "demo":
+        demo = replace(order, first_name="דנה", first_name_en="dana", surname="כהן", surname_en="cohen",
+                       national_id="123456782", customer_number="12345678",
+                       username="@dana.cohen84", email="dana.cohen84@example.com")
+        return demo, _clues([ID_CLUE, *NAME_CLUES], True), "real_clue"
 
     raise ValueError(f"unknown variant {variant!r}; expected one of {VARIANTS}")
