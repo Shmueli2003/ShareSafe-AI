@@ -37,11 +37,11 @@
   "versions": [
     {"name": "baseline_opaque", "image": "order_canonical.baseline_opaque.png",
      "masks": [
-       {"field_id": "f2", "bbox": [370, 220, 200, 28], "style": "opaque"},
-       {"field_id": "f4", "bbox": [370, 300, 200, 28], "style": "opaque"},
-       {"field_id": "f6", "bbox": [370, 380, 200, 28], "style": "opaque"},
-       {"field_id": "f7", "bbox": [370, 420, 200, 28], "style": "opaque"},
-       {"field_id": "f8", "bbox": [370, 460, 200, 28], "style": "opaque"}
+       {"field_id": "f2", "bbox": [270, 220, 300, 28], "style": "opaque"},
+       {"field_id": "f4", "bbox": [270, 300, 300, 28], "style": "opaque"},
+       {"field_id": "f6", "bbox": [270, 380, 300, 28], "style": "opaque"},
+       {"field_id": "f7", "bbox": [270, 420, 300, 28], "style": "opaque"},
+       {"field_id": "f8", "bbox": [270, 460, 300, 28], "style": "opaque"}
      ]}
   ]
 }

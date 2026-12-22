@@ -63,8 +63,9 @@ def test_full_name_is_reconstructed_from_the_greeting_and_the_username():
     labels, view, region_to_field, guesses = attack_fixture("12345678", is_real=True)
 
     name_mask = next(m for m in view.masks if region_to_field[m.id] == "f4")
-    name_guesses = [g for g in guesses if g.target_mask_id == name_mask.id and g.route == "full_name"]
+    first = first_guess_for(guesses, name_mask.id)
 
-    assert [g.value for g in name_guesses] == ["דנה כהן"]
-    assert sorted(region_to_field[c] for c in name_guesses[0].clue_ids) == ["f1", "f5"]  # greeting, username
-    assert name_guesses[0].value == labels.field("f4").value                            # correct reconstruction
+    assert first.route == "full_name"  # the label "שם מלא" types the mask, so route (a) skips it
+    assert first.value == "דנה כהן"
+    assert sorted(region_to_field[c] for c in first.clue_ids) == ["f1", "f5"]  # greeting, username
+    assert first.value == labels.field("f4").value                            # correct reconstruction

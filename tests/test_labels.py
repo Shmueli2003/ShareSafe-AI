@@ -35,7 +35,7 @@ def test_loads_canonical_fixture():
 
     version = labels.version("baseline_opaque")
     assert [m.field_id for m in version.masks] == ["f2", "f4", "f6", "f7", "f8"]
-    assert version.masks[0].bbox == (370, 220, 200, 28)
+    assert version.masks[0].bbox == (270, 220, 300, 28)
     assert version.masks[0].style == "opaque"
 
 
