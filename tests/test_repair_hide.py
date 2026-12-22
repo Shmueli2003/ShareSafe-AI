@@ -57,6 +57,16 @@ def test_regions_that_are_not_hidden_stay_as_they_were():
     assert hidden.masks[0] == EXISTING_MASK
 
 
+def test_hiding_nothing_returns_the_same_view():
+    v = view([text("t1", (430, 260, 140, 28))], [EXISTING_MASK])
+    assert hide(v, [], width=300) == v
+
+
+def test_a_region_named_twice_is_hidden_once():
+    hidden = hide(view([text("t1", (430, 260, 140, 28))]), ["t1", "t1"], width=300)
+    assert [m.id for m in hidden.masks] == ["t1"]
+
+
 @pytest.mark.parametrize("region_id", ["t9", "m1"])  # unknown, or already hidden
 def test_only_visible_text_regions_can_be_hidden(region_id):
     v = view([text("t1", (430, 260, 140, 28))], [EXISTING_MASK])
@@ -123,4 +133,5 @@ def test_hiding_customer_number_and_username_leaves_no_correct_reconstruction():
 
     assert len(repaired.masks) - len(v.masks) == 2
     assert correct_reconstructions(labels, region_to_field, run_attack(repaired)) == []
+    assert run_attack(repaired) == []  # no guess at all: the repair -> re-attack loop can stop here
     assert region_of(region_to_field, "f9") in [t.id for t in repaired.texts]  # order number
