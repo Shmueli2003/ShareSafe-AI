@@ -1,8 +1,17 @@
-"""Route (b) full name, first step: name parts from a greeting and a username (task #5)."""
+"""Route (b): full name from a greeting and a username (task #5)."""
 
 import pytest
 
-from sharesafe.attack.routes.full_name import first_name_from_greeting, name_tokens
+from sharesafe import config
+from sharesafe.attack.routes.full_name import (
+    FullNameRoute,
+    first_name_from_greeting,
+    most_common_spelling,
+    name_tokens,
+    surname_from_tokens,
+)
+from sharesafe.attack.routes.name_tables import SURNAME_SPELLINGS
+from sharesafe.contracts import AttackerView, Guess, MaskRegion, TextRegion
 
 
 # --- first name from a Hebrew greeting ----------------------------------------
@@ -39,7 +48,127 @@ def test_no_first_name_without_a_greeting_followed_by_a_word(text):
     ("@d.cohen", ["cohen"]),                          # a single letter is not a name part
     ("@sunflower", ["sunflower"]),
     ("@84", []),
+    ("support@example.com @dana.cohen84", ["support", "dana", "cohen"]),  # email and handle on one line
     ("", []),
 ])
 def test_name_tokens(text, expected):
     assert name_tokens(text) == expected
+
+
+# --- surname: transliteration table and most common spelling (MOCK tables) ----
+
+@pytest.mark.parametrize("latin, hebrew", [
+    ("cohen", "כהן"),          # canonical: cohen -> כהן / כוהן / קוהן, most common first
+    ("Cohen", "כהן"),          # case does not matter
+    ("levi", "לוי"),
+    ("shapiro", "שפירו"),
+])
+def test_most_common_spelling(latin, hebrew):
+    assert most_common_spelling(latin) == hebrew
+
+
+def test_unknown_word_has_no_spelling():
+    assert most_common_spelling("sunflower") is None
+
+
+@pytest.mark.parametrize("tokens, surname", [
+    (["dana", "cohen"], "כהן"),
+    (["cohen", "dana"], "כהן"),     # the surname need not be last
+    (["avraham", "cohen"], "כהן"),  # first.last: the last known surname wins over a name that is also a surname
+    (["sunflower"], None),          # neutral username: no surname
+    ([], None),
+])
+def test_surname_from_tokens(tokens, surname):
+    assert surname_from_tokens(tokens) == surname
+
+
+def test_name_table_is_well_formed():
+    # MOCK data, written by hand: keys are lower-case Latin, values Hebrew spellings
+    for latin, spellings in SURNAME_SPELLINGS.items():
+        assert latin.isascii() and latin.isalpha() and latin == latin.lower(), latin
+        assert spellings and all(s and all("\u05d0" <= ch <= "\u05ea" for ch in s) for s in spellings), latin
+
+
+# --- the route on an attacker view ----------------------------------------------
+
+def text(region_id, value, y=0):
+    return TextRegion(id=region_id, text=value, bbox=(400, y, 160, 28), label_text=None, field_type=None)
+
+
+def mask(region_id, field_type=None, y=0):
+    return MaskRegion(id=region_id, bbox=(370, y, 300, 28), style="opaque",
+                      label_text=None, field_type=field_type)
+
+
+def view(texts, masks):
+    return AttackerView(image_id="test.png", texts=tuple(texts), masks=tuple(masks))
+
+
+def name_guess(mask_id, value, clue_ids):
+    return Guess(target_mask_id=mask_id, target_type="full_name", value=value,
+                 clue_ids=clue_ids, route="full_name", n_candidates=None)
+
+
+ROUTE = FullNameRoute()
+GREETING = text("t1", "שלום דנה", y=100)
+CUSTOMER = text("t2", "12345678", y=260)
+USERNAME = text("t3", "@dana.cohen84", y=150)
+
+
+def test_route_name():
+    assert ROUTE.name == "full_name"
+
+
+def test_canonical_full_name_from_greeting_and_username():
+    v = view([GREETING, CUSTOMER, USERNAME], [mask("m1", "national_id", 220), mask("m2", "full_name", 300)])
+    # both clues are needed together: hiding either one defeats the guess
+    assert ROUTE.run(v) == [name_guess("m2", "דנה כהן", ("t1", "t3"))]
+
+
+def test_a_mask_with_no_inferred_type_is_tried():
+    v = view([GREETING, USERNAME], [mask("m1", None, 300)])
+    assert ROUTE.run(v) == [name_guess("m1", "דנה כהן", ("t1", "t3"))]
+
+
+def test_a_mask_of_another_type_is_skipped():
+    v = view([GREETING, USERNAME], [mask("m1", "phone", 300)])
+    assert ROUTE.run(v) == []
+
+
+def test_a_visible_email_gives_the_surname_too():
+    v = view([GREETING, text("t3", "dana.cohen84@example.com")], [mask("m1", "full_name", 300)])
+    assert ROUTE.run(v) == [name_guess("m1", "דנה כהן", ("t1", "t3"))]
+
+
+@pytest.mark.parametrize("texts", [
+    [USERNAME],                                   # no greeting
+    [GREETING],                                   # no username
+    [GREETING, text("t3", "@sunflower18")],       # neutral username: no known surname
+    [GREETING, CUSTOMER],                         # digits are not a name
+])
+def test_no_guess_without_both_clues(texts):
+    assert ROUTE.run(view(texts, [mask("m1", "full_name", 300)])) == []
+
+
+def test_no_masks_no_guesses():
+    assert ROUTE.run(view([GREETING, USERNAME], [])) == []
+
+
+def test_one_guess_per_target_mask_in_view_order():
+    v = view([GREETING, USERNAME], [mask("m1", None, 300), mask("m2", "full_name", 340)])
+    assert ROUTE.run(v) == [
+        name_guess("m1", "דנה כהן", ("t1", "t3")),
+        name_guess("m2", "דנה כהן", ("t1", "t3")),
+    ]
+
+
+def test_greeting_and_username_in_one_region_give_a_guess_on_that_region():
+    # e.g. "שלום דנה (@dana.cohen84)" read as one line: hiding that one region defeats the guess
+    v = view([text("t1", "שלום דנה (@dana.cohen84)")], [mask("m1", "full_name", 300)])
+    assert ROUTE.run(v) == [name_guess("m1", "דנה כהן", ("t1",))]
+
+
+def test_the_small_name_table_is_used_only_while_its_mock_flag_is_on(monkeypatch):
+    monkeypatch.setattr(config, "USE_SMALL_NAME_TABLES", False)
+    with pytest.raises(NotImplementedError, match="name-frequency list"):
+        most_common_spelling("cohen")

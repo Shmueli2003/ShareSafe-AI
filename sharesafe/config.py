@@ -25,3 +25,9 @@ UNIFORM_MASK_WIDTH_PX = 300
 # Set to False once the OCR path (task #6) is used end to end.
 # Not wired yet: the end-to-end run (task #9) reads this flag to choose the path.
 USE_LABEL_VIEW = True
+
+# MOCK: route (b) uses a small hand-written surname transliteration table
+# (sharesafe/attack/routes/name_tables.py), as the prototype card allows.
+# Set to False once a real name-frequency list replaces it; until then,
+# False makes route (b) stop with a clear error instead of using the mock.
+USE_SMALL_NAME_TABLES = True
