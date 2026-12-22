@@ -43,11 +43,11 @@ def test_texts_are_the_unmasked_fields_with_local_ids():
 def test_masks_come_from_the_version_with_their_visible_labels():
     view, _ = build(canonical())
     assert [(m.id, m.bbox, m.style, m.label_text) for m in view.masks] == [
-        ("m1", (370, 220, 200, 28), "opaque", "ת.ז."),
-        ("m2", (370, 300, 200, 28), "opaque", "שם מלא"),
-        ("m3", (370, 380, 200, 28), "opaque", "טלפון"),
-        ("m4", (370, 420, 200, 28), "opaque", "דוא\"ל"),
-        ("m5", (370, 460, 200, 28), "opaque", "כתובת"),
+        ("m1", (270, 220, 300, 28), "opaque", "ת.ז."),
+        ("m2", (270, 300, 300, 28), "opaque", "שם מלא"),
+        ("m3", (270, 380, 300, 28), "opaque", "טלפון"),
+        ("m4", (270, 420, 300, 28), "opaque", "דוא\"ל"),
+        ("m5", (270, 460, 300, 28), "opaque", "כתובת"),
     ]
 
 

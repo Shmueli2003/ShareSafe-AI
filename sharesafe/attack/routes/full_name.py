@@ -13,6 +13,7 @@ guess is a hypothesis, checked only in evaluation against the true value.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from sharesafe import config
 from sharesafe.attack.routes.name_tables import SURNAME_SPELLINGS  # MOCK: small hand-written table
@@ -27,9 +28,15 @@ EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")  # group
 HANDLE = re.compile(r"@([A-Za-z0-9._-]+)")                              # group 1: the handle
 
 
+def strip_niqqud(text: str) -> str:
+    """Drop vowel points and other combining marks ("שָׁלוֹם" -> "שלום")."""
+    decomposed = unicodedata.normalize("NFD", text)
+    return unicodedata.normalize("NFC", "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn"))
+
+
 def first_name_from_greeting(text: str) -> str | None:
     """The Hebrew word right after a greeting word, or None if there is none."""
-    words = HEBREW_WORD.findall(text)
+    words = HEBREW_WORD.findall(strip_niqqud(text))
     for greeting, next_word in zip(words, words[1:]):
         if greeting in GREETINGS:
             return next_word

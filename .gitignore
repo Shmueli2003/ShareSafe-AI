@@ -8,6 +8,9 @@ real/
 /*.docx
 /*.pptx
 
+# Log file the headless browser writes to the working folder when the generator runs.
+debug.log
+
 # Python
 __pycache__/
 *.py[cod]

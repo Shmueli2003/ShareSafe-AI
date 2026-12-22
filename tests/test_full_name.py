@@ -22,6 +22,7 @@ from sharesafe.contracts import AttackerView, Guess, MaskRegion, TextRegion
     ("היי דנה", "דנה"),
     ("  שלום   דנה  ", "דנה"),
     ("שלום דנה כהן", "דנה"),        # only the word right after the greeting
+    ("שָׁלוֹם דָּנָה", "דנה"),          # niqqud is ignored
 ])
 def test_first_name_from_greeting(text, expected):
     assert first_name_from_greeting(text) == expected
