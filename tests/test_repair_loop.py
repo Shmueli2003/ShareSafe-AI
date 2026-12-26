@@ -12,10 +12,10 @@ import pytest
 from sharesafe import config
 from sharesafe.attack.engine import run_attack
 from sharesafe.config import SCENARIOS
-from sharesafe.contracts import AttackerView, MaskRegion, TextRegion
+from sharesafe.contracts import AttackerView, MaskRegion, Scenario, TextRegion
 from sharesafe.evaluation.mock_view import build_view
 from sharesafe.labels import parse_label_file
-from sharesafe.repair.explain import CONFLICT_EXPLANATION, EXPLANATIONS, explanation_for
+from sharesafe.repair.explain import CONFLICT_EXPLANATION, EXPLANATIONS, conflict_explanation, explanation_for
 from sharesafe.repair.loop import repair
 
 FIXTURE = Path(__file__).parent / "fixtures" / "order_canonical.json"
@@ -62,6 +62,7 @@ def test_canonical_repair_hides_customer_number_and_username_only():
     assert region_of(region_to_field, "f9") in [t.id for t in result.view.texts]  # order number visible
     assert region_of(region_to_field, "f1") in [t.id for t in result.view.texts]  # greeting visible
     assert result.conflicts == ()
+    assert result.rounds == 1  # one round hides both clues; the next attack finds nothing
 
 
 def test_each_hidden_region_gets_the_fixed_sentence_of_its_route():
@@ -124,7 +125,18 @@ def test_a_guess_only_a_needed_field_could_defeat_is_warned_about_not_hidden():
     assert [(c.guess.clue_ids, c.explanation) for c in result.conflicts] == [(("t1",), CONFLICT_EXPLANATION)]
 
 
-def test_the_fixed_sentences_are_used_only_while_their_mock_flag_is_on(monkeypatch):
+def test_when_the_first_name_is_protected_the_greeting_is_not_kept_on_a_tie():
+    # e.g. a public post that protects the first name too (semester B): no reason to keep the greeting
+    protects_first_name = Scenario(name="first_name_protected",
+                                   protected=SCENARIO.protected | {"first_name"}, needed=SCENARIO.needed)
+    v = AttackerView("p.png", (text("t1", "שלום דנה", 100), text("t2", "@dana.cohen84", 150)),
+                     (mask("m1", "full_name", 300, label="שם מלא"),))
+    assert [h.region_id for h in repair(v, SCENARIO).hidden] == ["t2"]               # greeting kept
+    assert [h.region_id for h in repair(v, protects_first_name).hidden] == ["t1"]    # first in order
+
+
+@pytest.mark.parametrize("call", [lambda: explanation_for("id_check_digit"), conflict_explanation])
+def test_the_fixed_sentences_are_used_only_while_their_mock_flag_is_on(monkeypatch, call):
     monkeypatch.setattr(config, "USE_FIXED_EXPLANATIONS", False)
     with pytest.raises(NotImplementedError, match="explanation"):
-        explanation_for("id_check_digit")
+        call()

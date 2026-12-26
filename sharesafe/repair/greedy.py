@@ -30,8 +30,10 @@ def choose_clues(guesses: list[Guess], hideable: Collection[str],
     Remaining ties go to the region that appears first in the guesses, so the
     result is the same on every run.
     """
-    conflicts = [g for g in guesses if not any(c in hideable for c in g.clue_ids)]
-    remaining = [g for g in guesses if g not in conflicts]
+    conflicts: list[Guess] = []
+    remaining: list[Guess] = []
+    for g in guesses:
+        (remaining if any(c in hideable for c in g.clue_ids) else conflicts).append(g)
 
     # First-appearance order of every hideable region, for deterministic ties.
     order = {}

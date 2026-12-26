@@ -57,8 +57,11 @@ def repair(view: AttackerView, scenario: Scenario) -> RepairResult:
     for rounds in range(MAX_ROUNDS):
         guesses = [g for g in run_attack(current) if g.target_mask_id not in added]
         hideable = {t.id for t in current.texts if t.field_type not in scenario.needed}
-        # On a tie, keep greetings visible: the scenario allows the first name (option A).
-        greetings = {t.id for t in current.texts if first_name_from_greeting(t.text) is not None}
+        # On a tie, keep greetings visible, but only while the scenario allows the
+        # first name (customer service, option A); a scenario that protects it keeps nothing.
+        greetings = set()
+        if "first_name" not in scenario.protected:
+            greetings = {t.id for t in current.texts if first_name_from_greeting(t.text) is not None}
 
         to_hide, new_conflicts = choose_clues(guesses, hideable, keep_if_tied=greetings)
         for g in new_conflicts:
