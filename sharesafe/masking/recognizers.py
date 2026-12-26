@@ -29,9 +29,6 @@ PHONE = re.compile(
 )
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
-# The contract field type each recognizer finds.
-FIELD_TYPE = {"national_id": "national_id", "phone": "phone", "email": "email"}
-
 
 @dataclass(frozen=True)
 class Detection:

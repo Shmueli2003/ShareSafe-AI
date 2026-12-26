@@ -160,7 +160,9 @@ def read_again(image, box: BBox, lang: str) -> tuple[str, float]:
     """Read one box again, enlarged, as one line: (text, mean confidence)."""
     from PIL import Image
     x, y, w, h = box
-    crop = image.crop((max(0, x - PAD), max(0, y - PAD), x + w + PAD, y + h + PAD))
+    # Stay inside the image: PIL fills a crop outside it with black, which confuses Tesseract.
+    crop = image.crop((max(0, x - PAD), max(0, y - PAD),
+                       min(image.width, x + w + PAD), min(image.height, y + h + PAD)))
     crop = crop.resize((crop.width * SCALE, crop.height * SCALE), Image.LANCZOS)
     words = words_of(crop, lang, "--psm 7")
     return " ".join(w.text for w in words), mean_conf(words)
@@ -194,7 +196,7 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
         if latin_value or conf < LOW_CONFIDENCE:
             # Latin (written left to right) or unsure: read again with the English model.
             latin, latin_conf = read_again(image, value_box, "eng")
-            if latin_value or latin_conf > conf:
+            if latin and (latin_value or latin_conf > conf):  # an empty re-read keeps the layout text
                 text = latin
         regions.append(OcrRegion(text=text, bbox=value_box, label_text=label or None,
                                  label_bbox=union([w.bbox for w in label_words]) if label_words else None))

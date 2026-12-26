@@ -36,8 +36,11 @@ class Report:
 
 
 def check(folder: Path, out_dir: Path | None = None) -> Report:
+    """Measure every labelled screenshot in folder; masked copies go to out_dir (default: a temporary folder)."""
+    if out_dir is None:
+        with tempfile.TemporaryDirectory() as tmp:
+            return check(folder, Path(tmp))
     report = Report()
-    out_dir = out_dir or Path(tempfile.mkdtemp())
     for path in sorted(folder.glob("*.json")):
         lf = load_label_file(path)
         scenario = SCENARIOS[lf.scenario]
@@ -66,6 +69,10 @@ def check(folder: Path, out_dir: Path | None = None) -> Report:
 
 
 def print_report(r: Report) -> None:
+    if not r.seconds:
+        print("no labelled screenshots found")
+        return
+
     def row(name, counts):
         done, total = counts
         print(f"  {name:<16} {done:>3}/{total:<3} ({100 * done / total:.0f}%)")
