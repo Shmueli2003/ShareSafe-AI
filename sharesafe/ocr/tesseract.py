@@ -1,7 +1,7 @@
 """Read the visible text of a screenshot with Tesseract, as label/value regions (task #6).
 
-How a page is read (measured on the prototype set: 230 of 231 field values
-read exactly):
+How a page is read (measured on the 22-image prototype set: 241 of 242 field
+values read exactly; sharesafe/evaluation/baseline_check.py):
 1. Layout: one Tesseract pass over the page (Hebrew + English) gives the box,
    the text and the confidence of every word.
 2. Rows: words whose vertical centres are close form one row. A row is not
@@ -38,6 +38,7 @@ import re
 import shutil
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 from sharesafe.contracts import BBox
@@ -128,8 +129,11 @@ def wide_gap_split(row: list[Word]) -> int | None:
     return best
 
 
+REQUIRED_LANGS = {"heb", "eng"}
+
+
 def tesseract():
-    """pytesseract, pointed at the Tesseract program."""
+    """pytesseract, pointed at the Tesseract program, with the Hebrew and English models checked."""
     import pytesseract
     cmd = os.environ.get("SHARESAFE_TESSERACT") or shutil.which("tesseract")
     if not cmd and WINDOWS_DEFAULT.exists():
@@ -137,7 +141,24 @@ def tesseract():
     if not cmd:
         raise RuntimeError("Tesseract not found: install it or set SHARESAFE_TESSERACT")
     pytesseract.pytesseract.tesseract_cmd = cmd
+    check_languages(cmd, os.environ.get("TESSDATA_PREFIX", ""))
     return pytesseract
+
+
+@lru_cache(maxsize=None)
+def check_languages(cmd: str, tessdata: str) -> None:
+    """Stop with a clear error if a model is missing.
+
+    Without heb.traineddata Tesseract does not fail: it reads with what it has,
+    and every Hebrew label and name is lost without a word. Checked once per
+    Tesseract program and model folder.
+    """
+    import pytesseract
+    missing = REQUIRED_LANGS - set(pytesseract.get_languages(config=""))
+    if missing:
+        raise RuntimeError(
+            f"Tesseract has no {sorted(missing)} model: put heb.traineddata and eng.traineddata "
+            f"from tessdata_best in a folder and set TESSDATA_PREFIX to it (now: {tessdata or 'not set'})")
 
 
 def words_of(image, lang: str, config: str = "") -> list[Word]:

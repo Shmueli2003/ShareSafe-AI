@@ -179,3 +179,16 @@ def test_attack_on_the_ocr_view_matches_the_prototype_card(demo):
         firsts.append(first)
     assert firsts[0] == {"national_id": "123456782", "full_name": "דנה כהן"}
     assert firsts[1] == {"national_id": "481516235"}
+
+
+def test_a_missing_hebrew_model_stops_with_a_clear_error(monkeypatch):
+    # Without heb.traineddata Tesseract would read on silently and lose every Hebrew label.
+    pytesseract = pytest.importorskip("pytesseract")
+    from sharesafe.ocr import tesseract as ocr
+    monkeypatch.setattr(pytesseract, "get_languages", lambda config="": ["eng", "osd"])
+    ocr.check_languages.cache_clear()
+    try:
+        with pytest.raises(RuntimeError, match="heb"):
+            ocr.check_languages("tesseract", "")
+    finally:
+        ocr.check_languages.cache_clear()
