@@ -31,3 +31,9 @@ USE_LABEL_VIEW = True
 # Set to False once a real name-frequency list replaces it; until then,
 # False makes route (b) stop with a clear error instead of using the mock.
 USE_SMALL_NAME_TABLES = True
+
+# MOCK: every extra mask gets one fixed Hebrew sentence per route
+# (sharesafe/repair/explain.py), as the prototype card says. Set to False once
+# sentences written for each case replace them (task #26); until then, False
+# makes the repair stop with a clear error instead of using the mock.
+USE_FIXED_EXPLANATIONS = True
