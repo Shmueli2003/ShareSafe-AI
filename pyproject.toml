@@ -11,6 +11,9 @@ dependencies = []
 dev = ["pytest>=8"]
 # Screenshot generator (task #2). After installing, run once: python -m playwright install chromium
 generator = ["playwright>=1.45", "pillow>=10"]
+# Baseline masking (task #6). Also needed: Tesseract with heb.traineddata and eng.traineddata from
+# tessdata_best (folder in TESSDATA_PREFIX), and once: python -m spacy download en_core_web_sm
+masking = ["pytesseract>=0.3", "presidio-analyzer>=2.2", "pillow>=10"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
