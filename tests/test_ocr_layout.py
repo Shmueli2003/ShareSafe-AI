@@ -53,3 +53,15 @@ def test_mixed_hebrew_and_latin_in_one_word_is_a_misread():
     assert MIXED_WORD.search("וחסס.6וקחו4א606(6וח4זקורח.")
     assert not MIXED_WORD.search("רוטשילד 65, חיפה")  # digits apart from the Hebrew words
     assert not MIXED_WORD.search("דנה כהן")
+
+
+def test_a_too_tall_word_box_does_not_set_the_row_height():
+    # Layout pass on a small username: one word box also took in the greeting above.
+    from sharesafe.ocr.tesseract import text_band
+    words = [Word("shapirad9", (686, 152, 66, 14)), Word("(@omer", (630, 144, 47, 26))]
+    assert text_band(words) == (630, 152, 122, 14)
+    # A 2-pixel speck read as a word does not shrink the band to a sliver.
+    speck = [Word("7", (557, 514, 44, 13)), Word("₪", (529, 522, 3, 2)), Word("=", (497, 514, 27, 13))]
+    assert text_band(speck) == (497, 514, 104, 13)
+    # Normal Hebrew words of slightly different heights keep the full band.
+    assert text_band([w("דנה", 577, y=409, height=10), w("כהן", 548, y=409, height=14)]) == (548, 409, 69, 14)

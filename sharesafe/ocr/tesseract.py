@@ -56,6 +56,7 @@ MIXED_WORD = re.compile(r"(?=\S*[\u05d0-\u05ea])(?=\S*[0-9A-Za-z@])\S+")
 LABEL_END = re.compile(r"[:׃]\s*$")  # a colon (or Hebrew sof pasuq) ends a label
 LOW_CONFIDENCE = 75  # mean word confidence (0-100) below which a value is read again
 WIDE_GAP = 3         # a label gap is wider than this many word heights
+MIN_WORD_HEIGHT = 6  # pixels; smaller "words" are specks, ignored for a row's height
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,26 @@ def clean(text: str) -> str:
 def union(boxes: list[BBox]) -> BBox:
     x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
     x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
+    return (x0, y0, x1 - x0, y1 - y0)
+
+
+def text_band(words: list[Word]) -> BBox:
+    """The box of a run of words on one row, without a word box that is too tall.
+
+    Tesseract sometimes gives a word a box much taller than the line (it also
+    takes in the bottom of the line above, e.g. the greeting over a small
+    username). Reading again inside such a box fails ("@orershapiat?" instead of
+    "@omer.shapira99"), and a mask would reach into the next row. So the top and
+    bottom come only from words no taller than 1.5 times the shortest one; the
+    left and right edges come from all the words. Specks under MIN_WORD_HEIGHT
+    (a dot read as "₪") do not count as the shortest word, or they would shrink
+    the band to a sliver.
+    """
+    real = [w for w in words if w.bbox[3] >= MIN_WORD_HEIGHT] or words
+    shortest = min(w.bbox[3] for w in real)
+    normal = [w for w in real if w.bbox[3] <= 1.5 * shortest]
+    x0 = min(w.bbox[0] for w in words); x1 = max(w.bbox[0] + w.bbox[2] for w in words)
+    y0 = min(w.bbox[1] for w in normal); y1 = max(w.bbox[1] + w.bbox[3] for w in normal)
     return (x0, y0, x1 - x0, y1 - y0)
 
 
@@ -211,7 +232,7 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
             if infer_field_type(reread) is not None:
                 label_words, value_words, label = row[:n], row[n:], reread
 
-        value_box = union([w.bbox for w in value_words])
+        value_box = text_band(value_words)
         text, conf = row_text(value_words), mean_conf(value_words)
         latin_value = not HEBREW_LETTER.search(text) or MIXED_WORD.search(text)
         if latin_value or conf < LOW_CONFIDENCE:
@@ -220,5 +241,5 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
             if latin and (latin_value or latin_conf > conf):  # an empty re-read keeps the layout text
                 text = latin
         regions.append(OcrRegion(text=text, bbox=value_box, label_text=label or None,
-                                 label_bbox=union([w.bbox for w in label_words]) if label_words else None))
+                                 label_bbox=text_band(label_words) if label_words else None))
     return regions
