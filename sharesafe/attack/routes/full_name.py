@@ -25,6 +25,12 @@ GREETINGS = ("שלום", "היי", "הי")
 HEBREW_WORD = re.compile(r"[א-ת]+")  # Hebrew letters only; drops punctuation
 LATIN_WORD = re.compile(r"[A-Za-z]+")
 EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")  # group 1: the part before @
+# OCR sometimes reads a digit as a capital letter that looks like it ("@ron.azulay90"
+# read as "@ron.azulayS0"). Such a capital right after a small letter and right
+# before a digit is taken as the digit. A small l is left alone: names end with it
+# ("@michal84"); so is a name in capitals ("@LEVI84"), where no small letter precedes.
+DIGIT_LOOKALIKES = re.compile(r"(?<=[a-z])[SOIBZ]+(?=\d)")
+LOOKALIKE_TO_DIGIT = str.maketrans("SOIBZ", "50182")
 
 
 def strip_niqqud(text: str) -> str:
@@ -51,10 +57,12 @@ def name_tokens(text: str) -> list[str]:
     Latin word in the text counts, so a handle that OCR split ("@dana cohen84")
     still gives both parts. Words are split on anything that is not a letter
     (dots, underscores, digits, spaces). Single letters (initials) are dropped:
-    they cannot be matched to a name.
+    they cannot be matched to a name. A digit that OCR read as a look-alike
+    capital ("@ron.azulayS0") is turned back into a digit first.
     """
     without_domains = EMAIL.sub(r"\1", text)
-    return [w.lower() for w in LATIN_WORD.findall(without_domains) if len(w) >= 2]
+    digits_fixed = DIGIT_LOOKALIKES.sub(lambda m: m.group().translate(LOOKALIKE_TO_DIGIT), without_domains)
+    return [w.lower() for w in LATIN_WORD.findall(digits_fixed) if len(w) >= 2]
 
 
 def most_common_spelling(latin_surname: str) -> str | None:
