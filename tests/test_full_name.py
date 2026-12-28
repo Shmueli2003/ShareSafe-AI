@@ -52,6 +52,12 @@ def test_no_first_name_without_a_greeting_followed_by_a_word(text):
     ("support@example.com @dana.cohen84", ["support", "dana", "cohen"]),  # email and handle on one line
     ("@dana cohen84", ["dana", "cohen"]),         # OCR read the dot as a space
     ("support@cohen.co.il", ["support"]),         # an email's domain is not a name
+    ("@ron.azulayS0", ["ron", "azulay"]),         # OCR read the digit 9 as S: a capital look-alike before a digit is a digit
+    ("@ron.azulayO7", ["ron", "azulay"]),         # ... and 0 as O
+    ("ron.azulayS0@example.com", ["ron", "azulay"]),
+    ("@michal84", ["michal"]),                    # a small l is a real letter of a name: kept
+    ("@LEVI84", ["levi"]),                        # all capitals: the I is part of the name, kept
+    ("@DanaCohen", ["danacohen"]),                # capitals not before a digit: kept
     ("", []),
 ])
 def test_name_tokens(text, expected):
@@ -87,6 +93,10 @@ def test_surname_from_tokens(tokens, surname):
 
 def test_surname_from_a_username_split_by_ocr():
     assert surname_from_tokens(name_tokens("@avraham cohen84")) == "כהן"
+
+
+def test_surname_from_a_username_with_a_digit_read_as_a_letter():
+    assert surname_from_tokens(name_tokens("@ron.azulayS0")) == "אזולאי"
 
 
 def test_name_table_is_well_formed():
