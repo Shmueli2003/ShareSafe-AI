@@ -228,9 +228,12 @@ def success_problems(results: Sequence[ImageResult]) -> list[str]:
 
     Every real clue's target is reconstructed before the repair, nothing is
     reconstructed after it, and the needed fields (the order number) stay visible.
+    Also checked: no protected field was left visible by the baseline masking.
     """
     problems = []
     for r in results:
+        if r.not_masked:
+            problems.append(f"{r.image}: {r.not_masked} protected field(s) left visible by the baseline masking")
         if not r.clue_targets_found:
             problems.append(f"{r.image}: a real clue's target was not reconstructed before the repair")
         if r.correct_after:
@@ -258,7 +261,14 @@ def print_report(results: Sequence[ImageResult], use_label_view: bool) -> None:
                  row.not_masked, f"{row.needed_visible}/{row.needed_total}", row.conflicts)
         print(f"{row.screenshot_type:<34}" + "".join(f"{c:>15}" for c in cells))
     seconds = [r.seconds for r in results]
-    print(f"seconds per image: mean {sum(seconds) / len(seconds):.1f}, max {max(seconds):.1f}")
+    if use_label_view or len(seconds) == 1:
+        print(f"seconds per image: mean {sum(seconds) / len(seconds):.1f}, max {max(seconds):.1f}")
+    else:
+        # On the real path the first image also loads Presidio and spaCy, once per
+        # run; a single-image run pays that too, so it is reported, not dropped.
+        rest = seconds[1:]
+        print(f"seconds per image: mean {sum(rest) / len(rest):.1f}, max {max(rest):.1f}, without the first image")
+        print(f"first image: {seconds[0]:.1f} (also loads Presidio and spaCy)")
     problems = success_problems(results)
     print("success criterion: met" if not problems else "success criterion: NOT met")
     for p in problems:
@@ -275,13 +285,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     path.add_argument("--ocr", dest="use_label_view", action="store_false", default=None,
                       help="the real path: OCR + Presidio baseline masking of the image")
     args = parser.parse_args(argv)
+    if not args.folder.is_dir():
+        parser.exit(2, f"not a folder: {args.folder}\n")
     use_label_view = config.USE_LABEL_VIEW if args.use_label_view is None else args.use_label_view
     try:
         results = run_folder(args.folder, use_label_view)
     except ModuleNotFoundError as e:
         if use_label_view:
             raise
-        parser.exit(2, f"the OCR path needs {e.name}: pip install -e .[masking], and Tesseract "
+        parser.exit(2, f"the OCR path needs {e.name}: pip install -e \".[masking]\", and Tesseract "
                        f"with the heb and eng models (or run with --label-view)\n")
     print_report(results, use_label_view)
 

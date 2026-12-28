@@ -187,6 +187,33 @@ def test_success_criterion_names_what_failed():
     assert problems == ["order_canonical.png: a real clue's target was not reconstructed before the repair"]
 
 
+def test_success_criterion_reports_a_protected_field_left_unmasked():
+    data = canonical()
+    masks = data["versions"][0]["masks"]
+    masks[:] = [m for m in masks if m["field_id"] != "f6"]  # the phone stays visible
+    problems = end_to_end.success_problems([evaluate(data)])
+    assert problems == ["order_canonical.png: 1 protected field(s) left visible by the baseline masking"]
+
+
+def test_ocr_report_gives_the_first_image_apart_because_it_loads_the_models(capsys):
+    from dataclasses import replace
+    r = evaluate(canonical())
+    results = [replace(r, seconds=12.0), replace(r, seconds=2.0), replace(r, seconds=3.0)]
+    end_to_end.print_report(results, use_label_view=False)
+    out = capsys.readouterr().out
+    assert "seconds per image: mean 2.5, max 3.0, without the first image" in out
+    assert "first image: 12.0 (also loads Presidio and spaCy)" in out
+
+
+def test_label_view_report_gives_one_timing_line(capsys):
+    from dataclasses import replace
+    r = evaluate(canonical())
+    end_to_end.print_report([replace(r, seconds=0.2), replace(r, seconds=0.4)], use_label_view=True)
+    out = capsys.readouterr().out
+    assert "seconds per image: mean 0.3, max 0.4\n" in out
+    assert "first image" not in out
+
+
 def test_report_prints_the_table_and_the_path(tmp_path, capsys):
     write_set(tmp_path, {"a_demo": canonical(), "b_control": control()})
     end_to_end.print_report(end_to_end.run_folder(tmp_path, use_label_view=True), use_label_view=True)
@@ -218,7 +245,14 @@ def test_cli_ocr_path_without_the_ocr_tools_says_what_to_install(tmp_path, capsy
         end_to_end.main([str(tmp_path), "--ocr"])
     assert exit_info.value.code == 2
     err = capsys.readouterr().err
-    assert "pytesseract" in err and "pip install -e .[masking]" in err
+    assert "pytesseract" in err and 'pip install -e ".[masking]"' in err
+
+
+def test_cli_folder_that_does_not_exist(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exit_info:
+        end_to_end.main([str(tmp_path / "missing"), "--label-view"])
+    assert exit_info.value.code == 2
+    assert "not a folder" in capsys.readouterr().err
 
 
 # --- the real path: OCR + Presidio on rendered screenshots ----------------------------
@@ -245,4 +279,5 @@ def test_ocr_path_on_the_demo_and_its_control(rendered_demo):
     assert (demo.correct_before, demo.correct_after, demo.hidden, demo.unnecessary) == (2, 0, 2, 0)
     ctrl = results["order_0021_demo_control.png"]
     assert (ctrl.correct_before, ctrl.correct_after, ctrl.hidden, ctrl.unnecessary) == (0, 0, 1, 1)
+    assert demo.not_masked == 0 and ctrl.not_masked == 0
     assert end_to_end.success_problems(list(results.values())) == []
