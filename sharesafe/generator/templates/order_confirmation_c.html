@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!--
+  Order confirmation, layout C (task #17): the same document as
+  order_confirmation.html, without a table. Each detail is one "label: value"
+  line, the value right after its label; the order of the blocks differs
+  (shipping, account, order), the header and the greeting are centred, and the
+  font is a serif one.
+  Same contract as the first layout: every value is a span with
+  data-field="<field type>", its label a span with data-label-for="<same type>";
+  the colon after a label is drawn by CSS. A value is the last thing on its
+  line, so a uniform-width mask that keeps its right edge and extends to the
+  left touches nothing else (build.py checks this on every image).
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 760px; background: #ffffff; font-family: "Times New Roman", serif;
+         color: #222222; padding: 28px 40px; }
+  .shop-name { text-align: center; font-size: 30px; font-weight: bold; letter-spacing: 1px; }
+  .doc { text-align: center; font-size: 17px; color: #666666; margin: 2px 0 18px; }
+  .greeting { text-align: center; font-size: 22px; margin-bottom: 4px; }
+  .account { text-align: center; font-size: 16px; color: #555555; margin-bottom: 20px; }
+  h2 { font-size: 19px; font-weight: bold; margin: 20px 0 8px; padding-bottom: 3px;
+       border-bottom: 1px solid #bbbbbb; }
+  .line { font-size: 19px; line-height: 1.5; padding: 3px 0; }
+  .l { font-weight: bold; }
+  .l::after { content: ":"; }
+  .v { margin-right: 10px; }
+  .footer { margin-top: 26px; font-size: 14px; color: #888888; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="shop-name">חנות הדוגמה</div>
+  <div class="doc">סיכום ההזמנה שלך</div>
+  <div class="greeting"><span class="v" data-field="greeting">${greeting}</span></div>
+  <div class="account"><span class="v" data-field="username" dir="ltr">${username}</span></div>
+
+  <h2>משלוח</h2>
+  <div class="line"><span class="l" data-label-for="full_name">שם</span><span class="v" data-field="full_name">${full_name}</span></div>
+  <div class="line"><span class="l" data-label-for="address">כתובת משלוח</span><span class="v" data-field="address">${address}</span></div>
+  <div class="line"><span class="l" data-label-for="phone">טלפון נייד</span><span class="v" data-field="phone" dir="ltr">${phone}</span></div>
+
+  <h2>חשבון</h2>
+  <div class="line"><span class="l" data-label-for="email">מייל</span><span class="v" data-field="email" dir="ltr">${email}</span></div>
+  <div class="line"><span class="l" data-label-for="national_id">מספר זהות</span><span class="v" data-field="national_id" dir="ltr">${national_id}</span></div>
+  <div class="line"><span class="l" data-label-for="customer_number">מספר לקוח</span><span class="v" data-field="customer_number" dir="ltr">${customer_number}</span></div>
+
+  <h2>הזמנה</h2>
+  <div class="line"><span class="l" data-label-for="order_number">מספר הזמנה</span><span class="v" data-field="order_number" dir="ltr">${order_number}</span></div>
+  <div class="line"><span class="l" data-label-for="date">תאריך</span><span class="v" data-field="date" dir="ltr">${order_date}</span></div>
+  <div class="line"><span class="l" data-label-for="order_status">סטטוס הזמנה</span><span class="v" data-field="order_status">${order_status}</span></div>
+
+  <div class="footer">תודה שבחרת בחנות הדוגמה</div>
+</body>
+</html>

@@ -256,3 +256,66 @@ def test_attacker_view_never_shows_a_protected_value(generated):
             if f.type in SCENARIO.protected:
                 assert f.value not in visible
         assert len(view.masks) == len(SCENARIO.protected)
+
+
+# --- Layouts of the same order confirmation (task #17) ---
+
+@pytest.fixture(scope="module")
+def layouts(tmp_path_factory):
+    # One image of three types in every layout. generate_order itself refuses an
+    # image where a uniform mask would not fit or would touch another field.
+    pytest.importorskip("playwright")
+    from sharesafe.generator.build import LAYOUTS, generate_order
+    from sharesafe.generator.render import Renderer
+    out = tmp_path_factory.mktemp("layouts")
+    labels = {}
+    try:
+        with Renderer() as r:
+            for key, template in LAYOUTS.items():
+                labels[key] = [generate_order(seed, out, r, variant, template)
+                               for seed, variant in ((41, "id_clue"), (42, "name_clue"), (43, "clean"))]
+    except Exception as e:
+        if "Executable doesn't exist" in str(e):
+            pytest.skip("Chromium not installed: python -m playwright install chromium")
+        raise
+    return out, labels
+
+
+def test_every_layout_has_the_same_fields(layouts):
+    _, labels = layouts
+    first = sorted(f["type"] for f in labels["a"][0]["fields"])
+    for key, labs in labels.items():
+        for lab in labs:
+            assert sorted(f["type"] for f in lab["fields"]) == first, key
+
+
+def test_every_layout_label_names_its_field(layouts):
+    # The baseline infers a field from the label next to it, so every wording
+    # a layout uses must map to that field's type.
+    from sharesafe.masking.field_inference import infer_field_type
+    _, labels = layouts
+    for key, labs in labels.items():
+        for lab in labs:
+            for f in lab["fields"]:
+                if f["label_text"] is not None:
+                    assert infer_field_type(f["label_text"]) == f["type"], (key, f["label_text"])
+
+
+def test_every_layout_is_recorded_and_follows_the_contract(layouts):
+    from sharesafe.generator.build import LAYOUTS
+    from sharesafe.labels import load_label_file
+    out, labels = layouts
+    names = set()
+    for key, labs in labels.items():
+        for lab in labs:
+            assert lab["template"] == LAYOUTS[key]
+            load_label_file(out / lab["image"].replace(".png", ".json"))  # raises outside the contract
+            names.add(lab["image"])
+    assert len(names) == sum(len(labs) for labs in labels.values())  # no layout overwrites another
+
+
+def test_layout_set_has_every_type():
+    from sharesafe.generator.build import layout_set
+    images = layout_set(300)
+    assert [seed for seed, _ in images] == list(range(300, 320))
+    assert {kind for _, kind in images} == {"id_clue", "name_clue", "id_control", "name_control", "clean"}
