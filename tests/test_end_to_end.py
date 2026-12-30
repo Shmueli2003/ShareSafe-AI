@@ -280,6 +280,22 @@ def test_cli_save_writes_the_run_it_printed(tmp_path, capsys):
     assert f"saved: {out}" in capsys.readouterr().out
 
 
+def test_cli_save_refuses_a_file_inside_the_screenshot_folder(tmp_path, capsys):
+    # Every *.json there is read as a label file, so a saved run would break the next run.
+    write_set(tmp_path, {"a_demo": canonical()})
+    with pytest.raises(SystemExit) as exit_info:
+        end_to_end.main([str(tmp_path), "--label-view", "--save", str(tmp_path / "table.json")])
+    assert exit_info.value.code == 2
+    assert "outside the screenshot folder" in capsys.readouterr().err
+    assert not (tmp_path / "table.json").exists()
+
+
+def test_save_creates_the_folder_it_writes_to(tmp_path):
+    path = tmp_path / "runs" / "table.json"
+    end_to_end.save_results([evaluate(canonical())], path, use_label_view=True, folder=tmp_path)
+    assert end_to_end.load_results(path).results[0].correct_before == 2
+
+
 def test_report_after_the_models_were_loaded_gives_one_timing_line(capsys):
     # In the demo Presidio and spaCy are loaded before the set runs, so the
     # first image is not slower than the others and is not reported apart.

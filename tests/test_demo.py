@@ -95,6 +95,22 @@ def test_control_wrong_guess_hidden_anyway_one_unnecessary_region(tmp_path, caps
     assert "הסתרה מיותרת: 1" in out
 
 
+def test_the_second_attack_ignores_the_masks_the_repair_drew(tmp_path, capsys):
+    # The order number (needed) is also the start of the ID: it stays visible, with
+    # a conflict warning. Its 8 digits must not be "guessed" into the unlabelled mask
+    # the repair drew over the username; the system knows what it hid there.
+    data = canonical()
+    field(data, "f9")["value"] = "12345678"
+    folder = tmp_path / "set"
+    write_demo_set(folder)
+    (folder / "order_0000_demo.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    shown, _ = demo.run_demo(folder, options(tmp_path))
+    out = printed(capsys)
+    assert "אזהרה" in out                      # the conflict is shown
+    assert shown.right_after == 1               # the ID can still be completed from the order number
+    assert "למסכה בלי תווית" not in out
+
+
 def test_the_repaired_images_are_written(tmp_path):
     folder = write_demo_set(tmp_path / "set")
     shown, _ = demo.run_demo(folder, options(tmp_path))

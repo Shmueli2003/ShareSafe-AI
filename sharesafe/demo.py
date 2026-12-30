@@ -1,14 +1,14 @@
 """Prototype demo (task #11): one screenshot end to end, its control case, and the whole set.
 
     python -m sharesafe.demo data/prototype                      # pauses for Enter between steps
-    python -m sharesafe.demo data/prototype --table table.json   # the whole-set table from a saved run
+    python -m sharesafe.demo data/prototype --table data/prototype_table.json  # table from a saved run
     python -m sharesafe.demo data/prototype --no-pause           # a dry run, or the backup video
     python -m sharesafe.demo data/prototype --visual-hebrew      # a terminal that prints Hebrew backwards
     python -m sharesafe.demo data/prototype --label-view         # MOCK fallback, if OCR fails on the day
 
 The whole set takes about 2.5 minutes on a laptop, so save its table before the
 presentation and show it with --table:
-    python -m sharesafe.evaluation.end_to_end data/prototype --ocr --save table.json
+    python -m sharesafe.evaluation.end_to_end data/prototype --ocr --save data/prototype_table.json
 
 Steps (the prototype card's demo script):
 0. load Tesseract, Presidio and spaCy, so the audience does not wait for them;
@@ -215,6 +215,17 @@ def view_after(view: AttackerView, result: RepairResult, drawn: list[MaskRegion]
     return reread(repaired, list(view.masks) + drawn)
 
 
+def attack_again(after_view: AttackerView, drawn: list[MaskRegion]) -> list[Guess]:
+    """Step 4: the attack on the repaired image.
+
+    Guesses aimed at the masks the repair drew are left out, as in the repair
+    loop: the system knows what it hid there (a username, a customer number),
+    so they are not guesses of a hidden protected field.
+    """
+    added = {m.id for m in drawn}
+    return [g for g in run_attack(after_view) if g.target_mask_id not in added]
+
+
 def side_by_side(left: Path, right: Path, out: Path, gap: int = 40) -> None:
     from PIL import Image
     with Image.open(left) as a, Image.open(right) as b:
@@ -392,7 +403,7 @@ def show_demo(lf: LabelFile, folder: Path, opts: Options, out: Out) -> Shown:
     out.step(4, "תקיפה חוזרת על התמונה המתוקנת")
     start = time.perf_counter()
     after_view = view_after(view, result, drawn, repaired, opts)
-    after = run_attack(after_view)
+    after = attack_again(after_view, drawn)
     seconds = time.perf_counter() - start
     if not opts.use_label_view:
         out.say("  התמונה המתוקנת נקראה מחדש ב-OCR, והתוקף ניסה שוב את כל הדרכים.")
@@ -426,7 +437,7 @@ def show_control(lf: LabelFile, folder: Path, opts: Options, out: Out) -> Shown:
     out.say(f"  {TRUTH}: הסתרה מיותרת: {unnecessary}. זה המחיר של זהירות;")
     out.say("  בסמסטר ב' מסווג רמזים יחליט מתי אפשר להשאיר רמז גלוי.")
     after_view = view_after(view, result, drawn, repaired, opts)
-    after = run_attack(after_view)
+    after = attack_again(after_view, drawn)
     right_after = right_count(after_view, after, lf, scenario)
     out.say(f"  תקיפה חוזרת על התמונה המתוקנת: {len(end_to_end.first_guesses(after))} ניחושים, "
             f"{right_after} נכונים.")
@@ -495,7 +506,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.exit(2, f"not a folder: {args.folder}\n")
     if args.table and not args.table.is_file():
         parser.exit(2, f"no saved run: {args.table}\n")
-    if sys.stdout.encoding and sys.stdout.encoding.lower().replace("-", "") != "utf8":
+    encoding = (getattr(sys.stdout, "encoding", None) or "").lower().replace("-", "")
+    if encoding != "utf8" and hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")  # Hebrew through a pipe (e.g. Git Bash)
     opts = Options(use_label_view=args.label_view, out_dir=args.out or args.folder / "demo_out",
                    table=args.table, pause=args.pause, open_images=args.open_images,

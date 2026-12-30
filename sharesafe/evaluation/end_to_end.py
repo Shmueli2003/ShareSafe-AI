@@ -18,8 +18,9 @@ evaluation/, to score the result (rule 1).
     python -m sharesafe.evaluation.end_to_end data/prototype              # path from config
     python -m sharesafe.evaluation.end_to_end data/prototype --ocr        # real path
     python -m sharesafe.evaluation.end_to_end data/prototype --label-view # MOCK path
-    python -m sharesafe.evaluation.end_to_end data/prototype --ocr --save table.json
-                                       # also save the run (the demo can show its table)
+    python -m sharesafe.evaluation.end_to_end data/prototype --ocr --save data/prototype_table.json
+                                       # also save the run (the demo can show its table);
+                                       # not inside the folder: every *.json there is a label file
 
 The numbers describe synthetic screenshots from one template and the two routes
 defined so far; they do not mean that an image is safe.
@@ -300,6 +301,7 @@ def save_results(results: Sequence[ImageResult], path: str | Path, use_label_vie
     data = {"saved_at": datetime.now().isoformat(sep=" ", timespec="minutes"),
             "use_label_view": use_label_view, "folder": str(folder),
             "results": [asdict(r) for r in results]}
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -323,6 +325,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     if not args.folder.is_dir():
         parser.exit(2, f"not a folder: {args.folder}\n")
+    if args.save and args.save.resolve().parent == args.folder.resolve():
+        # Every *.json in the folder is read as a label file, so the next run would fail on it.
+        parser.exit(2, f"save the run outside the screenshot folder, e.g. "
+                       f"{args.folder.resolve().parent / (args.folder.resolve().name + '_table.json')}\n")
     use_label_view = config.USE_LABEL_VIEW if args.use_label_view is None else args.use_label_view
     try:
         results = run_folder(args.folder, use_label_view)
