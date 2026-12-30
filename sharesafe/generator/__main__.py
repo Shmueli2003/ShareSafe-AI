@@ -21,7 +21,7 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=1, help="seed of the first image (the image number)")
     parser.add_argument("--variant", choices=VARIANTS, default="clean", help="screenshot type (clue or control)")
     parser.add_argument("--prototype-set", action="store_true",
-                        help=f"the prototype set instead: {len(PROTOTYPE_SET)} images of every type (ignores --count/--variant)")
+                        help=f"the prototype set instead: {len(PROTOTYPE_SET)} images of every type, in layout a (ignores --count/--variant/--layout)")
     parser.add_argument("--layout", choices=sorted(LAYOUTS), default="a",
                         help="layout of the order confirmation (a: the first one; b, c: other orders and wordings)")
     parser.add_argument("--layout-set", action="store_true",

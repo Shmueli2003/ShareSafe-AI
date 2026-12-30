@@ -97,6 +97,8 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = 
     the given layout (see LAYOUTS); write its PNGs and label file; return the label dict."""
     out_dir.mkdir(parents=True, exist_ok=True)
     name = f"order_{seed:04d}" if variant == "clean" else f"order_{seed:04d}_{variant}"
+    if template not in LAYOUTS.values():
+        raise ValueError(f"unknown layout {template!r}; known: {sorted(LAYOUTS.values())}")
     if template != TEMPLATE:
         name += "_" + next(k for k, v in LAYOUTS.items() if v == template)
     original = out_dir / f"{name}.png"

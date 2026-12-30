@@ -319,3 +319,9 @@ def test_layout_set_has_every_type():
     images = layout_set(300)
     assert [seed for seed, _ in images] == list(range(300, 320))
     assert {kind for _, kind in images} == {"id_clue", "name_clue", "id_control", "name_control", "clean"}
+
+
+def test_unknown_layout_is_refused(tmp_path):
+    from sharesafe.generator.build import generate_order
+    with pytest.raises(ValueError, match="unknown layout"):
+        generate_order(1, tmp_path, renderer=None, template="no_such_layout")
