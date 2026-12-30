@@ -5,7 +5,7 @@ For every labelled screenshot in a folder:
    - MOCK (config.USE_LABEL_VIEW, the prototype card's fallback for OCR errors):
      the label file's "baseline_opaque" version, through mock_view.build_view;
    - otherwise the real path: baseline masking of the original image
-     (OCR + Presidio, masking/baseline.py).
+     (OCR; each field masked by its label, Presidio for text without one: masking/baseline.py).
 2. Attack, repair (greedy hiding, then attack again until nothing is left to
    hide: repair/loop.py), and attack the repaired view once more.
 3. Compare with the ground truth. A protected field is reconstructed when the
@@ -261,7 +261,7 @@ def print_report(results: Sequence[ImageResult], use_label_view: bool, preloaded
     if use_label_view:
         print("view: label file (MOCK, config.USE_LABEL_VIEW): the baseline_opaque version")
     else:
-        print("view: baseline masking of the image (OCR + Presidio)")
+        print("view: baseline masking of the image (OCR; by label, Presidio for text without one)")
     print("right = the first guess is exactly the true value of a protected field")
     header = ("type", "images", "right before", "right after", "hidden", "unnecessary",
               "not masked", "needed visible", "conflicts")
@@ -319,7 +319,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     path.add_argument("--label-view", dest="use_label_view", action="store_true", default=None,
                       help="MOCK: the attacker's view from the label file")
     path.add_argument("--ocr", dest="use_label_view", action="store_false", default=None,
-                      help="the real path: OCR + Presidio baseline masking of the image")
+                      help="the real path: baseline masking of the image (OCR, labels, Presidio)")
     parser.add_argument("--save", type=Path, metavar="FILE",
                         help="also save the run to a JSON file (the demo can show its table)")
     args = parser.parse_args(argv)

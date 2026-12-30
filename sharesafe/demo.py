@@ -12,7 +12,8 @@ presentation and show it with --table:
 
 Steps (the prototype card's demo script):
 0. load Tesseract, Presidio and spaCy, so the audience does not wait for them;
-1. baseline masking of the demo screenshot with an existing tool: it looks safe;
+1. baseline masking of the demo screenshot: each field by the label next to it, and
+   Presidio with Israeli recognizers for text without a known label: it looks safe;
 2. attack: the attacker's first guesses, then each one checked against the true value;
 3. repair: the regions hidden, one sentence each, and the repaired image;
 4. attack again, on the repaired image read again with OCR;
@@ -360,7 +361,7 @@ def preload(opts: Options, out: Out) -> None:
 def show_demo(lf: LabelFile, folder: Path, opts: Options, out: Out) -> Shown:
     scenario = SCENARIOS[lf.scenario]
 
-    out.step(1, "הסתרה ראשונה בכלי קיים: OCR ו-Presidio")
+    out.step(1, "הסתרה ראשונה: לפי התווית ליד השדה, ו-Presidio כגיבוי")
     out.say(f"  הצילום: {lf.image} · צילום מסך בדוי של אישור הזמנה")
     start = time.perf_counter()
     view, masked_png, reasons = mask_screenshot(lf, folder, opts)
@@ -454,7 +455,7 @@ def whole_set(folder: Path, opts: Options, out: Out) -> None:
     if opts.table:
         saved = end_to_end.load_results(opts.table)
         results, use_label_view, preloaded = saved.results, saved.use_label_view, False
-        how = "הדרך מקובץ התיוג (MOCK)" if use_label_view else "OCR ו-Presidio"
+        how = "הדרך מקובץ התיוג (MOCK)" if use_label_view else "OCR, תוויות ו-Presidio"
         out.say(f"  טבלה מריצה שנשמרה ב-{saved.saved_at} · {how} · {saved.folder}")
     else:
         count = len(list(folder.glob("*.json")))
