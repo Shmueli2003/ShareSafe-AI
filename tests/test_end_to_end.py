@@ -255,6 +255,59 @@ def test_cli_folder_that_does_not_exist(tmp_path, capsys):
     assert "not a folder" in capsys.readouterr().err
 
 
+# --- a saved run (the demo shows the whole-set table from it) --------------------------
+
+def test_a_saved_run_loads_back_the_same_results(tmp_path):
+    results = [evaluate(canonical()), evaluate(control()), evaluate(clean())]
+    path = tmp_path / "table.json"
+    end_to_end.save_results(results, path, use_label_view=False, folder=tmp_path)
+    saved = end_to_end.load_results(path)
+    assert saved.results == results
+    assert saved.use_label_view is False
+    assert saved.folder == str(tmp_path)
+    assert saved.saved_at  # when the run was saved, shown with the table
+
+
+def test_cli_save_writes_the_run_it_printed(tmp_path, capsys):
+    folder = tmp_path / "set"
+    folder.mkdir()
+    write_set(folder, {"a_demo": canonical(), "b_control": control()})
+    out = tmp_path / "table.json"
+    end_to_end.main([str(folder), "--label-view", "--save", str(out)])
+    saved = end_to_end.load_results(out)
+    assert [r.image for r in saved.results] == ["a_demo.png", "b_control.png"]
+    assert saved.use_label_view is True
+    assert f"saved: {out}" in capsys.readouterr().out
+
+
+def test_cli_save_refuses_a_file_inside_the_screenshot_folder(tmp_path, capsys):
+    # Every *.json there is read as a label file, so a saved run would break the next run.
+    write_set(tmp_path, {"a_demo": canonical()})
+    with pytest.raises(SystemExit) as exit_info:
+        end_to_end.main([str(tmp_path), "--label-view", "--save", str(tmp_path / "table.json")])
+    assert exit_info.value.code == 2
+    assert "outside the screenshot folder" in capsys.readouterr().err
+    assert not (tmp_path / "table.json").exists()
+
+
+def test_save_creates_the_folder_it_writes_to(tmp_path):
+    path = tmp_path / "runs" / "table.json"
+    end_to_end.save_results([evaluate(canonical())], path, use_label_view=True, folder=tmp_path)
+    assert end_to_end.load_results(path).results[0].correct_before == 2
+
+
+def test_report_after_the_models_were_loaded_gives_one_timing_line(capsys):
+    # In the demo Presidio and spaCy are loaded before the set runs, so the
+    # first image is not slower than the others and is not reported apart.
+    from dataclasses import replace
+    r = evaluate(canonical())
+    end_to_end.print_report([replace(r, seconds=1.0), replace(r, seconds=2.0)],
+                            use_label_view=False, preloaded=True)
+    out = capsys.readouterr().out
+    assert "seconds per image: mean 1.5, max 2.0\n" in out
+    assert "first image" not in out
+
+
 # --- the real path: OCR + Presidio on rendered screenshots ----------------------------
 
 @pytest.fixture(scope="module")
