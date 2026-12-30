@@ -353,14 +353,15 @@ def preload(opts: Options, out: Out) -> None:
     from sharesafe.ocr.tesseract import tesseract
     tesseract()  # finds Tesseract and checks the Hebrew and English models
     analyzer()   # Presidio and spaCy, loaded once for the whole run
-    out.say(f"  נטענו Tesseract, Presidio ו-spaCy: {time.perf_counter() - start:.1f} שניות.")
+    # The number comes before the Latin names: after them it would join them in a right-to-left line.
+    out.say(f"  הכלים נטענו ב-{time.perf_counter() - start:.1f} שניות: Tesseract, Presidio ו-spaCy.")
 
 
 def show_demo(lf: LabelFile, folder: Path, opts: Options, out: Out) -> Shown:
     scenario = SCENARIOS[lf.scenario]
 
     out.step(1, "הסתרה ראשונה בכלי קיים: OCR ו-Presidio")
-    out.say(f"  הצילום: {lf.image} · צילום מסך מזויף של אישור הזמנה")
+    out.say(f"  הצילום: {lf.image} · צילום מסך בדוי של אישור הזמנה")
     start = time.perf_counter()
     view, masked_png, reasons = mask_screenshot(lf, folder, opts)
     seconds = time.perf_counter() - start
@@ -468,7 +469,7 @@ def whole_set(folder: Path, opts: Options, out: Out) -> None:
         out.say(f"  בסיכום: {total.correct_before} שחזורים נכונים לפני התיקון, {total.correct_after} אחריו · "
                 f"{total.hidden} אזורים הוסתרו, מהם {total.unnecessary} מיותרים · "
                 f"{total.needed_visible}/{total.needed_total} שדות נחוצים גלויים.")
-    out.say("  אלה צילומים מזויפים ושתי דרכי שחזור בלבד. זה לא אומר שתמונה אמיתית בטוחה.")
+    out.say("  אלה צילומים בדויים ושתי דרכי שחזור בלבד. זה לא אומר שתמונה אמיתית בטוחה.")
 
 
 def run_demo(folder: Path, opts: Options) -> list[Shown]:

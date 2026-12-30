@@ -59,6 +59,8 @@ def options(tmp_path: Path, **kw) -> demo.Options:
     ("מתוך '@dana.cohen84'", "'@dana.cohen84' ךותמ"),      # a Latin word stays whole, with its @ and quotes
     ("order.png: שלום דנה", "order.png: הנד םולש"),        # a line that starts in Latin keeps its order
     ("נטענו ו-spaCy: 1.2 שניות", "תוינש spaCy: 1.2-ו ונעטנ"),  # a Hebrew prefix and a colon stay Hebrew
+    ("הכלים נטענו ב-2.0 שניות: Tesseract, Presidio ו-spaCy.",   # the demo's loading line
+     ".spaCy-ו Tesseract, Presidio :תוינש 2.0-ב ונעטנ םילכה"),
 ])
 def test_visual_order_for_a_terminal_without_right_to_left_support(line, shown):
     assert demo.visual_order(line) == shown
