@@ -18,6 +18,8 @@ evaluation/, to score the result (rule 1).
     python -m sharesafe.evaluation.end_to_end data/prototype              # path from config
     python -m sharesafe.evaluation.end_to_end data/prototype --ocr        # real path
     python -m sharesafe.evaluation.end_to_end data/prototype --label-view # MOCK path
+    python -m sharesafe.evaluation.end_to_end data/prototype --ocr --save table.json
+                                       # also save the run (the demo can show its table)
 
 The numbers describe synthetic screenshots from one template and the two routes
 defined so far; they do not mean that an image is safe.
@@ -26,10 +28,12 @@ defined so far; they do not mean that an image is safe.
 from __future__ import annotations
 
 import argparse
+import json
 import tempfile
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime
 from pathlib import Path
 
 from sharesafe import config
@@ -244,7 +248,12 @@ def success_problems(results: Sequence[ImageResult]) -> list[str]:
     return problems
 
 
-def print_report(results: Sequence[ImageResult], use_label_view: bool) -> None:
+def print_report(results: Sequence[ImageResult], use_label_view: bool, preloaded: bool = False) -> None:
+    """The table, the time per image and the success criterion.
+
+    preloaded: Presidio and spaCy were loaded before the run (the demo does), so
+    the first image is not slower than the others and is not reported apart.
+    """
     if not results:
         print("no labelled screenshots found")
         return
@@ -261,7 +270,7 @@ def print_report(results: Sequence[ImageResult], use_label_view: bool) -> None:
                  row.not_masked, f"{row.needed_visible}/{row.needed_total}", row.conflicts)
         print(f"{row.screenshot_type:<34}" + "".join(f"{c:>15}" for c in cells))
     seconds = [r.seconds for r in results]
-    if use_label_view or len(seconds) == 1:
+    if use_label_view or preloaded or len(seconds) == 1:
         print(f"seconds per image: mean {sum(seconds) / len(seconds):.1f}, max {max(seconds):.1f}")
     else:
         # On the real path the first image also loads Presidio and spaCy, once per
@@ -275,6 +284,31 @@ def print_report(results: Sequence[ImageResult], use_label_view: bool) -> None:
         print("  " + p)
 
 
+# --- a saved run ------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class SavedRun:
+    results: list[ImageResult]
+    use_label_view: bool
+    folder: str
+    saved_at: str  # local time, to the minute
+
+
+def save_results(results: Sequence[ImageResult], path: str | Path, use_label_view: bool,
+                 folder: str | Path) -> None:
+    """Write a run to a JSON file, so its table can be shown later without running it again."""
+    data = {"saved_at": datetime.now().isoformat(sep=" ", timespec="minutes"),
+            "use_label_view": use_label_view, "folder": str(folder),
+            "results": [asdict(r) for r in results]}
+    Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def load_results(path: str | Path) -> SavedRun:
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return SavedRun(results=[ImageResult(**r) for r in data["results"]],
+                    use_label_view=data["use_label_view"], folder=data["folder"], saved_at=data["saved_at"])
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="End-to-end run on labelled screenshots: masking, attack, repair, attack again.")
@@ -284,6 +318,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                       help="MOCK: the attacker's view from the label file")
     path.add_argument("--ocr", dest="use_label_view", action="store_false", default=None,
                       help="the real path: OCR + Presidio baseline masking of the image")
+    parser.add_argument("--save", type=Path, metavar="FILE",
+                        help="also save the run to a JSON file (the demo can show its table)")
     args = parser.parse_args(argv)
     if not args.folder.is_dir():
         parser.exit(2, f"not a folder: {args.folder}\n")
@@ -296,6 +332,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.exit(2, f"the OCR path needs {e.name}: pip install -e \".[masking]\", and Tesseract "
                        f"with the heb and eng models (or run with --label-view)\n")
     print_report(results, use_label_view)
+    if args.save:
+        save_results(results, args.save, use_label_view, args.folder)
+        print(f"saved: {args.save}")
 
 
 if __name__ == "__main__":
