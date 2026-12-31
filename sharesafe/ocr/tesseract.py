@@ -2,8 +2,9 @@
 
 How a page is read (measured on the 22-image prototype set: 241 of 242 field
 values read exactly; sharesafe/evaluation/baseline_check.py):
-1. Layout: one Tesseract pass over the page (Hebrew + English) gives the box,
-   the text and the confidence of every word.
+1. Layout: one Tesseract pass over the page, enlarged 1.5x (Hebrew + English),
+   gives the box, the text and the confidence of every word. Screenshot text is
+   small for Tesseract; 1.5x read more values than 1x, 2x or 3x on our layouts.
 2. Rows: words whose vertical centres are close form one row. A row is not
    Tesseract's own "line": a label and its value can be far apart and Tesseract
    may put them in different columns.
@@ -13,7 +14,8 @@ values read exactly; sharesafe/evaluation/baseline_check.py):
    words still count as a label if they are a known label. If they are not
    (the layout pass read "סטטוס" as "01000"), but a wide gap separates them from
    the rest of the row, that right part is read again with the Hebrew model;
-   if it is then a known label, the row is split there.
+   if it is then a known label, the row is split there. A label that ended with a
+   colon but is not a known one ("DY משתמש") is read again in the same way.
    A row with no label is one region (a greeting, a username, a heading).
 4. Reading each value: Hebrew text is read well in the layout pass, so a value
    with Hebrew letters keeps that text. A value with no Hebrew (digits, an
@@ -44,6 +46,7 @@ from pathlib import Path
 from sharesafe.contracts import BBox
 
 LAYOUT_LANG = "heb+eng"
+LAYOUT_SCALE = 1.5  # enlargement of the page before the layout pass
 SCALE = 2          # enlargement before reading a region
 PAD = 4            # pixels added around a region crop
 WINDOWS_DEFAULT = Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
@@ -192,7 +195,14 @@ def words_of(image, lang: str, config: str = "") -> list[Word]:
 
 
 def layout_words(image) -> list[Word]:
-    return words_of(image, LAYOUT_LANG)
+    """Every word of the page, read on an enlarged copy; boxes in the pixels of the image itself."""
+    from PIL import Image
+    large = image.resize((round(image.width * LAYOUT_SCALE), round(image.height * LAYOUT_SCALE)), Image.LANCZOS)
+    words = []
+    for word in words_of(large, LAYOUT_LANG):
+        x, y, w, h = (round(v / LAYOUT_SCALE) for v in word.bbox)
+        words.append(Word(word.text, (x, y, max(w, 1), max(h, 1)), word.conf))
+    return words
 
 
 def mean_conf(words: list[Word]) -> float:
@@ -209,6 +219,16 @@ def read_again(image, box: BBox, lang: str) -> tuple[str, float]:
     crop = crop.resize((crop.width * SCALE, crop.height * SCALE), Image.LANCZOS)
     words = words_of(crop, lang, "--psm 7")
     return " ".join(w.text for w in words), mean_conf(words)
+
+
+def read_label_again(image, box: BBox) -> str | None:
+    """A known label read in this box on a second try (also with the Hebrew model alone), or None."""
+    from sharesafe.masking.field_inference import infer_field_type
+    for lang in (LAYOUT_LANG, "heb"):
+        text = LABEL_END.sub("", read_again(image, box, lang)[0]).strip()
+        if infer_field_type(text) is not None:
+            return text
+    return None
 
 
 def row_text(words: list[Word]) -> str:
@@ -228,10 +248,11 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
         label = LABEL_END.sub("", row_text(label_words)).strip() if label_words else None
         if not label_words and (n := wide_gap_split(row)):
             # The label may have been misread: read the right part again in Hebrew.
-            reread, _ = read_again(image, union([w.bbox for w in row[:n]]), LAYOUT_LANG)
-            reread = LABEL_END.sub("", reread).strip()
-            if infer_field_type(reread) is not None:
-                label_words, value_words, label = row[:n], row[n:], reread
+            known = read_label_again(image, union([w.bbox for w in row[:n]]))
+            if known:
+                label_words, value_words, label = row[:n], row[n:], known
+        elif label and infer_field_type(label) is None:
+            label = read_label_again(image, union([w.bbox for w in label_words])) or label
 
         value_box = text_band(value_words)
         text, conf, words = row_text(value_words), mean_conf(value_words), tuple(value_words)
