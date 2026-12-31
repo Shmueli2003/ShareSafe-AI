@@ -18,12 +18,15 @@ def main() -> None:
     parser.add_argument("--no-open", dest="open", action="store_false", help="do not open the browser")
     args = parser.parse_args()
 
-    print("Loading Tesseract, Presidio and spaCy...", flush=True)  # before the first image, so it does not wait
+    print("Loading Tesseract, Presidio and the Hebrew name model...", flush=True)  # before the first image, so it does not wait
     try:
         from sharesafe.masking.detect import analyzer
+        from sharesafe.masking.names import model
         from sharesafe.ocr.tesseract import tesseract
         tesseract()
         analyzer()
+        if model() is None:
+            print("without the name model: full names in free text are not found", flush=True)
     except ModuleNotFoundError as e:
         sys.exit(f"missing {e.name}: pip install -e \".[masking]\"")
 

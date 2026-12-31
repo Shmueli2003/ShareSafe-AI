@@ -201,6 +201,7 @@ const HOW = {
 function explain(hidden) {
   const guesses = scan.guesses;
   let html = guesses.map(g => `<h3>איך נוצר הניחוש: ${g.name}</h3><p>${HOW[g.name](g)}</p>`).join("");
+  if (scan.visible.some(v => v.model)) html += `<h3>איך נמצא שם בתוך משפט</h3><p>לשם בתוך משפט אין כיתוב לידו ואין לו תבנית קבועה. לכן <b>מודל שפה בעברית (DictaBERT)</b> קורא את המשפט ומסמן אנשים. זה מודל מוכן, לא אימנו אותו, והוא רץ על המחשב הזה.</p>`;
   if (hidden?.length) html += `<h3>איך נבחר מה להסתיר</h3>
     <ul>${guesses.map(g => `<li>${g.name} נשען על: ${g.clues.map(c => `<b>${show(c.text)}</b>`).join(" + ")}</li>`).join("")}</ul>
     <p>מספיק להסתיר רמז אחד מכל ניחוש. מחפשים את הקבוצה הקטנה ביותר שפוגעת בכל הניחושים (<b>Hitting Set</b>), בבחירה <b>חמדנית</b>: בכל פעם מסתירים את הרמז ששובר הכי הרבה ניחושים, ואף פעם לא שדה שהנציג צריך. נבחרו: ${hidden.map(h => `<b>${show(h.text)}</b>`).join(", ")}.</p>`;
@@ -271,10 +272,11 @@ function attack() {
   busy("תוקף את התמונה…");
   return work(run, () => call(`/attack/${scan.id}`), data => {
     scan.guesses = data.guesses;
+    scan.visible = data.visible;
     log(`תקיפה על התמונה המוסתרת · ${data.guesses.length} ניחושים`, data.seconds);
     const n = data.guesses.length, left = data.visible.length;
-    results(["פרטים שהוסתרו", rows(data.guesses, "לא שוחזר")],
-            ["נשארו גלויים", data.visible.map(v => ({ ...v, kind: "bad", status: "גלוי", detail: show(v.text) }))]);
+    results(["פרטים שהוסתרו", rows(data.guesses, "לא שוחזר", data.visible)],
+            ["נשארו גלויים", data.visible.map(v => ({ ...v, kind: "bad", status: "גלוי", detail: show(v.text) + (v.model ? " · נמצא במודל שפה (AI)" : "") }))]);
     explain();
     if (n) {
       el("marks").innerHTML = data.guesses.map(g => g.clues.map(c => rect(c.bbox, "", 5)).join("") + value(g)).join("");
@@ -282,8 +284,10 @@ function attack() {
       hero("leak", n, count(n, "פרט אחד אפשר לשחזר", "פרטים אפשר לשחזר"), n === 1 ? "למרות שהוסתר, לפי מה שנשאר גלוי בתמונה." : "למרות שהוסתרו, לפי מה שנשאר גלוי בתמונה.");
       buttons([left ? "להסתיר את הרמזים ואת מה שנשאר" : "להסתיר את הרמזים", repair, true], ["תמונה אחרת", pick]);
     } else if (left) {
-      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), "מה שהוסתר לא שוחזר, אבל לא הכול הוסתר.");
-      buttons(["להסתיר גם אותם", repair, true], ["תמונה אחרת", pick]);
+      el("marks").innerHTML = data.visible.map(v => rect(v.bbox, "", 5)).join("");
+      const again = data.visible.some(v => scan.masks.some(m => m.name === v.name));
+      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), again ? "הוא הוסתר בשורה שלו, אבל כתוב שוב במקום אחר." : "מה שהוסתר לא שוחזר, אבל לא הכול הוסתר.");
+      buttons([left === 1 ? "להסתיר גם אותו" : "להסתיר גם אותם", repair, true], ["תמונה אחרת", pick]);
     } else {
       hero("safe", 0, "לא נמצאה דליפה", "ניסינו את כל הדרכים שאנחנו מכירים, ולא הצלחנו לשחזר אף פרט.");
       buttons(["תמונה אחרת", pick, true], ["שמירת התמונה", save]);
@@ -294,7 +298,7 @@ const value = g => {  // on the box itself, as large as fits in it
   const size = Math.min(21, 1.7 * g.mask[2] / g.value.length);
   return `<text x="${g.mask[0] + g.mask[2] / 2}" y="${g.mask[1] + g.mask[3] / 2 + size / 3}" style="font-size:${size}px">${esc(g.value)}</text>`;
 };
-function rows(guesses, fine) {
+function rows(guesses, fine, visible = []) {
   const left = [...guesses];
   const list = scan.masks.map(m => {
     const i = left.findIndex(g => g.name === m.name || String(g.mask) === String(m.bbox));
@@ -302,6 +306,7 @@ function rows(guesses, fine) {
       const [g] = left.splice(i, 1);
       return { name: g.name, bbox: m.bbox, kind: "bad", status: "אפשר לשחזר", detail: `${show(g.value)} · מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}` };
     }
+    if (visible.some(v => v.name === m.name)) return { ...m, kind: "bad", status: "כתוב גם במקום אחר" };
     return NOT_ATTACKED.includes(m.name) ? { ...m, status: "עוד לא נבדק" } : { ...m, kind: "good", status: fine };
   });
   return list.sort((a, b) => (b.kind === "bad") - (a.kind === "bad"));

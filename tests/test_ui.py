@@ -177,6 +177,16 @@ def test_a_detail_that_was_forgotten_is_shown_and_hidden_too(tmp_path):
     assert repaired["guesses"] == []
 
 
+def test_a_name_the_model_found_in_a_sentence_is_marked_as_its_find(tmp_path):
+    from sharesafe.masking.recognizers import Detection
+    sentence, row = region("s", "לדנה כהן", 200), region("p", "052-7654321", 340, "נייד", "phone")
+    view = AttackerView("x", (sentence, row, region("l", "שם:", 300)), ())
+    c = checker(tmp_path, view=view, found=[drawn("m1", 300)])
+    c._detect = lambda text: [Detection("full_name", 0, len(text))] if text == "לדנה כהן" else []
+    _, result = attacked(c)
+    assert [(v["name"], v["model"]) for v in result["visible"]] == [("שם מלא", True), ("טלפון", False)]
+
+
 def test_a_forgotten_detail_is_hidden_even_when_nothing_can_be_rebuilt(tmp_path):
     view = AttackerView("x", (region("p", "052-7654321", 340, "נייד", "phone"), region("l", "שם:", 300)), ())
     c = checker(tmp_path, view=view, found=[drawn("m1", 300)])

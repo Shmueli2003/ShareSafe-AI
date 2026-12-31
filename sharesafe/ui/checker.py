@@ -51,7 +51,7 @@ class Upload:
     masks: tuple[MaskRegion, ...]     # drawn by the baseline masking, or found in the image
     found: bool                       # True: someone else drew the masks
     view: AttackerView | None = None  # what the attacker reads in the masked image
-    visible: tuple[tuple[TextRegion, str], ...] = ()  # (text, field type) of details someone else left visible
+    visible: tuple[tuple[TextRegion, str, bool], ...] = ()  # (text, field type, found by the name model): details left visible
     attacked: bool = False
 
 
@@ -135,11 +135,12 @@ class Checker:
         if upload.found:
             # A text that already serves a guess is a clue; the repair deals with it.
             clues = {c for g in guesses for c in g.clue_ids}
-            upload.visible = tuple((t, kind) for t, kind, _ in decide(view.texts, self.scenario, self._detect)
+            upload.visible = tuple((t, kind, kind == "full_name" and by != "label") for t, kind, by in decide(view.texts, self.scenario, self._detect)
                                    if t.id not in clues)
         upload.attacked = True
         return {"guesses": [describe(g, view) for g in guesses],
-                "visible": [{"name": NAMES[kind], "text": t.text, "bbox": t.bbox} for t, kind in upload.visible],
+                "visible": [{"name": NAMES[kind], "text": t.text, "bbox": t.bbox, "model": by_model}
+                            for t, kind, by_model in upload.visible],
                 "texts": len(view.texts), "seconds": time.perf_counter() - start}
 
     def repair(self, upload_id: str) -> dict:
@@ -149,7 +150,7 @@ class Checker:
             raise KeyError(upload_id)
         before = upload.view
         # The forgotten details first: hiding one can turn another text into a clue to it.
-        result = repair(hide(before, [t.id for t, _ in upload.visible]), self.scenario)
+        result = repair(hide(before, [t.id for t, _, _ in upload.visible]), self.scenario)
         drawn = draw_repair(upload.folder / "masked.png", upload.folder / "repaired.png", before, result.view)
         after = self._read(upload.folder / "repaired.png", list(upload.masks) + drawn)
         # As in the repair loop: the system knows what is under the masks it added itself.
@@ -161,7 +162,7 @@ class Checker:
         return {
             "hidden": [{"text": texts[h.region_id].text, "why": h.explanation, "bbox": boxes[h.region_id]}
                        for h in result.hidden],
-            "covered": [{"name": NAMES[kind], "text": t.text, "bbox": boxes[t.id]} for t, kind in upload.visible],
+            "covered": [{"name": NAMES[kind], "text": t.text, "bbox": boxes[t.id]} for t, kind, _ in upload.visible],
             "warnings": [c.explanation for c in result.conflicts],
             "guesses": [describe(g, after) for g in guesses],
             "needed": [{"name": NAMES[t.field_type], "text": t.text, "bbox": t.bbox}

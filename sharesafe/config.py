@@ -38,3 +38,8 @@ USE_SMALL_NAME_TABLES = True
 # sentences written for each case replace them (task #26); until then, False
 # makes the repair stop with a clear error instead of using the mock.
 USE_FIXED_EXPLANATIONS = True
+
+# The Hebrew language model that finds full names in free text (sharesafe/masking/names.py):
+# a ready-made model (DictaBERT), not trained by us. False, or a computer without it:
+# names are found only by their label, as before.
+USE_NAME_MODEL = True

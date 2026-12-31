@@ -5,9 +5,10 @@ Pipeline step 2 (the proposal's order of operations), for an image that was not 
 2. A region is protected when
    - its visible label names a protected field type of the scenario
      (infer_field_type: "ת.ז." -> national_id, "שם מלא" -> full_name, ...), or
-   - Presidio with our recognizers finds an ID, a phone or an email in its text.
-   The label catches Hebrew names and addresses, which no recognizer finds; the
-   recognizers catch details that have no label, or an unknown one.
+   - Presidio with our recognizers finds an ID, a phone or an email in its text, or
+   - the Hebrew name model finds a full name in it (masking/names.py).
+   The label catches names and addresses in their rows; the recognizers and the
+   model catch details that have no label, or an unknown one.
    A needed field (by its label) is never masked.
 3. Each protected region gets an opaque box of the uniform width
    (contracts.uniform_mask_bbox), drawn on a copy of the image.
