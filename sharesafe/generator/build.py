@@ -26,6 +26,9 @@ from sharesafe.generator.render import Renderer, RenderedField, fill_template
 # check functions work without the generator extras installed.
 
 TEMPLATE = "order_confirmation"
+# Layouts of the same order confirmation (task #17): B and C change the order of
+# the blocks, the label wordings, the fonts and the geometry; the fields stay the same.
+LAYOUTS = {"a": TEMPLATE, "b": "order_confirmation_b", "c": "order_confirmation_c"}
 SCENARIO = "customer_service"
 MASK_COLOR = (0, 0, 0)
 
@@ -88,18 +91,23 @@ def draw_masks(src: Path, dst: Path, boxes: list[BBox]) -> None:
         img.save(dst)
 
 
-def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = "clean") -> dict:
-    """Render one order confirmation of the given variant (see clues.VARIANTS);
-    write its PNGs and label file; return the label dict."""
+def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = "clean",
+                   template: str = TEMPLATE) -> dict:
+    """Render one order confirmation of the given variant (see clues.VARIANTS) in
+    the given layout (see LAYOUTS); write its PNGs and label file; return the label dict."""
     out_dir.mkdir(parents=True, exist_ok=True)
     name = f"order_{seed:04d}" if variant == "clean" else f"order_{seed:04d}_{variant}"
+    if template not in LAYOUTS.values():
+        raise ValueError(f"unknown layout {template!r}; known: {sorted(LAYOUTS.values())}")
+    if template != TEMPLATE:
+        name += "_" + next(k for k, v in LAYOUTS.items() if v == template)
     original = out_dir / f"{name}.png"
     scenario = SCENARIOS[SCENARIO]
 
     from PIL import Image
 
     order, clues, kind = plant(fake_order(seed), variant, seed)
-    fields = renderer.render(fill_template(TEMPLATE, template_values(order)), original)
+    fields = renderer.render(fill_template(template, template_values(order)), original)
     field_ids = {f.type: f"f{i + 1}" for i, f in enumerate(fields)}  # one field per type in this template
     with Image.open(original) as img:
         image_size = list(img.size)  # [w, h]
@@ -120,7 +128,7 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = 
         "schema_version": 1,
         "image": original.name,
         "image_size": image_size,
-        "template": TEMPLATE,
+        "template": template,
         "scenario": SCENARIO,
         "kind": kind,
         "fields": [
@@ -151,9 +159,10 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = 
     return labels
 
 
-def generate_many(seeds: list[int], out_dir: Path, variant: str = "clean") -> list[dict]:
+def generate_many(seeds: list[int], out_dir: Path, variant: str = "clean",
+                  template: str = TEMPLATE) -> list[dict]:
     with Renderer() as renderer:
-        return [generate_order(seed, out_dir, renderer, variant) for seed in seeds]
+        return [generate_order(seed, out_dir, renderer, variant, template) for seed in seeds]
 
 
 # The prototype set (prototype card, "Data"): 20 screenshots, 5 of each type,
@@ -173,3 +182,17 @@ PROTOTYPE_SET = (
 def generate_prototype_set(out_dir: Path) -> list[dict]:
     with Renderer() as renderer:
         return [generate_order(seed, out_dir, renderer, variant) for seed, variant in PROTOTYPE_SET]
+
+
+# A set of one layout (task #17): the 20 prototype types of PROTOTYPE_SET (no demo
+# images), on new seeds, so the same mix can be measured on another layout.
+def layout_set(first_seed: int) -> list[tuple[int, str]]:
+    kinds = (["id_clue"] * 5 + ["name_clue"] * 5 + ["id_control"] * 3
+             + ["name_control"] * 2 + ["clean"] * 5)
+    return [(first_seed + i, kind) for i, kind in enumerate(kinds)]
+
+
+def generate_layout_set(out_dir: Path, template: str, first_seed: int) -> list[dict]:
+    with Renderer() as renderer:
+        return [generate_order(seed, out_dir, renderer, variant, template)
+                for seed, variant in layout_set(first_seed)]

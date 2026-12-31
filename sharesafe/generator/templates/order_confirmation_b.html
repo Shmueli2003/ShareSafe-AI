@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!--
+  Order confirmation, layout B (task #17): the same document as
+  order_confirmation.html, laid out differently. Customer details come first,
+  the labels use other common wordings, and the username has its own labelled
+  row. Fonts, colours and the header differ too.
+  Same contract as the first layout: every value is a span with
+  data-field="<field type>", its label a span with data-label-for="<same type>";
+  the colon after a label is drawn by CSS. Every field that may be hidden sits
+  in the wide value column of its row, so a uniform-width mask has room on its
+  left and touches nothing else (build.py checks this on every image).
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 760px; background: #f4f6ef; font-family: Tahoma, Arial, sans-serif;
+         color: #1f2a1f; padding: 24px; }
+  .card { background: #ffffff; border: 1px solid #d8decf; border-radius: 4px; padding: 26px 30px; }
+  .head { text-align: center; padding-bottom: 12px; margin-bottom: 18px; border-bottom: 3px double #2e7d4f; }
+  .shop-name { font-size: 24px; font-weight: bold; color: #2e7d4f; }
+  .doc { font-size: 15px; color: #5d6b5d; margin-top: 4px; }
+  .greeting { font-size: 21px; font-weight: bold; margin-bottom: 6px; }
+  .intro { font-size: 15px; color: #5d6b5d; margin-bottom: 18px; }
+  h2 { font-size: 16px; color: #ffffff; background: #2e7d4f; padding: 5px 10px; margin: 16px 0 4px; }
+  .row { display: grid; grid-template-columns: 170px 1fr; font-size: 17px; padding: 8px 10px; }
+  .row:nth-of-type(even) { background: #f0f3ea; }
+  .l { color: #2e4a2e; font-weight: bold; }
+  .l::after { content: ":"; }
+  .footer { margin-top: 20px; font-size: 13px; color: #7c897c; text-align: center; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <div class="shop-name">חנות הדוגמה</div>
+    <div class="doc">אישור הזמנה</div>
+  </div>
+  <div class="greeting"><span class="v" data-field="greeting">${greeting}</span></div>
+  <div class="intro">ההזמנה שלך התקבלה. הנה הפרטים.</div>
+
+  <h2>פרטי הלקוח</h2>
+  <div class="rows">
+  <div class="row"><span><span class="l" data-label-for="full_name">שם הלקוח</span></span>
+    <span><span class="v" data-field="full_name">${full_name}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="username">שם משתמש</span></span>
+    <span><span class="v" data-field="username" dir="ltr">${username}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="national_id">תעודת זהות</span></span>
+    <span><span class="v" data-field="national_id" dir="ltr">${national_id}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="customer_number">מס' לקוח</span></span>
+    <span><span class="v" data-field="customer_number" dir="ltr">${customer_number}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="phone">נייד</span></span>
+    <span><span class="v" data-field="phone" dir="ltr">${phone}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="email">אימייל</span></span>
+    <span><span class="v" data-field="email" dir="ltr">${email}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="address">כתובת למשלוח</span></span>
+    <span><span class="v" data-field="address">${address}</span></span></div>
+  </div>
+
+  <h2>פרטי ההזמנה</h2>
+  <div class="rows">
+  <div class="row"><span><span class="l" data-label-for="order_number">מס' הזמנה</span></span>
+    <span><span class="v" data-field="order_number" dir="ltr">${order_number}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="date">תאריך הזמנה</span></span>
+    <span><span class="v" data-field="date" dir="ltr">${order_date}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="order_status">מצב הזמנה</span></span>
+    <span><span class="v" data-field="order_status">${order_status}</span></span></div>
+  </div>
+
+  <div class="footer">הודעה זו נשלחה אוטומטית. לשאלות: מוקד השירות של חנות הדוגמה.</div>
+</div>
+</body>
+</html>
