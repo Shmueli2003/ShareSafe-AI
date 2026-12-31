@@ -38,6 +38,7 @@ NAMES = {
     "order_number": "מספר הזמנה", "date": "תאריך", "order_status": "סטטוס הזמנה",
     "greeting": "ברכה", "link": "קישור", "free_text": "טקסט חופשי",
 }
+EDGE = 3  # pixels around a box that may still be dark
 MAX_PIXELS = 25_000_000  # a very large picture would only make the demo wait
 
 
@@ -71,7 +72,8 @@ def read_masked(image_path: Path, masks: list[MaskRegion]) -> AttackerView:
     """What someone who received the masked image reads in it.
 
     OCR misreads the lines next to a black box, so every box is first painted in the
-    colour beside it, on a copy that is only read. Nothing under a mask is brought back.
+    colour beside it, on a copy that is only read, with EDGE pixels around it: the blurred
+    side of a box is read as "|". Nothing under a mask is brought back.
     """
     from PIL import Image, ImageDraw
     copy = image_path.with_suffix(".read.png")
@@ -80,7 +82,8 @@ def read_masked(image_path: Path, masks: list[MaskRegion]) -> AttackerView:
         draw = ImageDraw.Draw(img)
         for m in masks:
             x, y, w, h = m.bbox
-            draw.rectangle([x, y, x + w - 1, y + h - 1], fill=img.getpixel((max(0, x - 3), y + h // 2)))
+            draw.rectangle([x - EDGE, y - EDGE, x + w - 1 + EDGE, y + h - 1 + EDGE],
+                           fill=img.getpixel((max(0, x - EDGE - 2), y + h // 2)))
         img.save(copy)
     return reread(copy, masks)
 

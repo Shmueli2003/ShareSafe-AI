@@ -149,6 +149,19 @@ def test_masks_someone_else_drew_are_found_and_named(tmp_path):
     assert [m["name"] for m in result["masks"]] == ["שם מלא", "טלפון", "כתובת"]
 
 
+def test_no_dark_edge_of_a_box_is_left_to_read(tmp_path, monkeypatch):
+    # In an enlarged screenshot (150% display) the sides of a box are blurred, and OCR read them as "|".
+    from sharesafe.ui import checker as ui
+    img = Image.new("RGB", (400, 120), "white")
+    img.paste("black", (100, 40, 300, 60))
+    path = tmp_path / "x.png"
+    img.resize((600, 180), Image.LANCZOS).save(path)
+    seen = {}
+    monkeypatch.setattr(ui, "reread", lambda copy, masks: seen.update(low=Image.open(copy).convert("L").getextrema()[0]))
+    ui.read_masked(path, [MaskRegion(id="m1", bbox=(151, 61, 298, 28), style="opaque", label_text=None, field_type=None)])
+    assert seen["low"] > 230
+
+
 def test_an_image_nobody_masked_goes_through_the_first_masking(tmp_path):
     assert checker(tmp_path).scan(png())["found"] is False
 
