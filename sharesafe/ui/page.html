@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShareSafe AI</title>
+<style>
+  /* 1rem follows the window, so the page looks the same on a laptop and on a projector */
+  html { font-size: clamp(10px, min(.84vw, 1.7vh), 22px); }
+  :root {
+    --back: #0D1524; --panel: #121D30; --card: #18253B; --line: #263753;
+    --text: #E8EEF7; --soft: #A9B9D0; --dim: #7F93B0;
+    --teal: #2DD4BF; --mint: #5EEAD4; --amber: #FCD34D; --orange: #F59E0B;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100vh; display: grid; grid-template-columns: 34rem 1fr; background: var(--back); color: var(--text);
+         font-family: "Segoe UI", Arial, sans-serif; overflow: hidden; }
+  button { font: inherit; border: 0; cursor: pointer; }
+  button:focus-visible, #drop:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .spin { border-radius: 50%; border: .45rem solid var(--line); border-top-color: var(--teal); animation: spin .9s linear infinite; }
+  @keyframes spin { to { rotate: 1turn; } }
+
+  /* ---- the panel: the result, the details, the next action ---- */
+  #panel { background: var(--panel); padding: 2rem 2.2rem; display: flex; flex-direction: column; gap: 1.5rem; min-height: 0; }
+  .brand { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; font-size: 1.35rem; font-weight: 700; }
+  .brand span { font-size: .98rem; font-weight: 400; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #hero { display: flex; gap: 1.5rem; align-items: center; min-height: 7rem; }
+  #count { flex: none; width: 6.6rem; height: 6.6rem; }
+  #count:not(.spin) { border-radius: 50%; border: .5rem solid var(--line); display: grid; place-items: center; font-size: 3rem; font-weight: 700; }
+  .leak #count { border-color: var(--orange); color: var(--amber); }
+  .safe #count { border-color: var(--teal); color: var(--mint); }
+  h1 { font-size: 1.95rem; line-height: 1.2; }
+  #text { font-size: 1.15rem; line-height: 1.4; color: var(--soft); margin-top: .3rem; }
+  #results { overflow: auto; min-height: 0; }
+  #results h2 { font-size: 1rem; font-weight: 600; color: var(--dim); margin: 0 0 .5rem; }
+  #results h2:not(:first-child) { margin-top: 1.3rem; }
+  #results ul { list-style: none; padding: 0; background: var(--card); border-radius: .9rem; overflow: hidden; }
+  #results li { display: flex; align-items: center; gap: 1rem; padding: .85rem 1.2rem; border-bottom: 1px solid var(--line); font-size: 1.2rem; }
+  #results li:last-child { border: 0; }
+  #results li:hover { background: #1E2E49; }
+  #results small { display: block; font-size: 1.02rem; color: var(--soft); margin-top: .15rem; line-height: 1.35; }
+  #results em { margin-right: auto; font-style: normal; font-size: 1.05rem; color: var(--dim); white-space: nowrap; }
+  #results .bad em { color: var(--amber); font-weight: 600; }
+  #results .good em { color: var(--mint); }
+  #scope { font-size: 1rem; line-height: 1.4; color: var(--dim); }
+  #buttons { display: grid; gap: .7rem; margin-top: auto; }
+  .main { background: var(--teal); color: #04231E; font-weight: 700; font-size: 1.4rem; padding: 1rem; border-radius: .9rem; }
+  .main:hover { background: var(--mint); }
+  .other { background: #24344F; color: var(--text); font-weight: 600; font-size: 1.12rem; padding: .8rem; border-radius: .9rem; }
+  .other:hover { background: #2E4164; }
+  #technical { background: none; color: var(--dim); font-size: 1rem; padding: 0; justify-self: start; text-align: right; text-decoration: underline; text-underline-offset: .25em; }
+  #technical:hover { color: var(--soft); }
+  dialog { width: min(62rem, 92vw); max-height: 86vh; margin: auto; padding: 2.2rem 2.6rem; border: 1px solid #38507A; border-radius: 1.2rem; background: #17233A; color: var(--text); }
+  dialog::backdrop { background: #060B14B8; }
+  dialog h2 { font-size: 1.75rem; }
+  dialog h3 { font-size: 1.3rem; color: var(--mint); margin: 1.5rem 0 .4rem; }
+  dialog p, dialog li { font-size: 1.22rem; line-height: 1.55; color: #D3DDEC; }
+  dialog ul { list-style: none; padding: 0; }
+  dialog li { padding: .25rem 0; }
+  dialog b { color: #fff; }
+  dialog .other { margin-top: 1.6rem; padding: .7rem 2.4rem; }
+
+  /* ---- the image ---- */
+  #view { display: grid; place-items: center; padding: 2rem; min-width: 0; min-height: 0; }
+  #drop { width: 72%; height: 62vh; border-radius: 1.6rem; border: 2px dashed #3B5278; background: #131F34; color: var(--soft);
+          display: grid; place-content: center; justify-items: center; gap: .6rem; text-align: center; cursor: pointer; }
+  #drop svg { width: 4.4rem; height: 4.4rem; stroke: var(--teal); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  #drop b { font-size: 2.1rem; color: #fff; }
+  #drop > span { font-size: 1.2rem; }
+  body.over #drop, body.over #shot { outline: 3px solid var(--teal); outline-offset: 6px; }
+  #paper { text-align: center; }
+  #shot { position: relative; direction: ltr; line-height: 0; display: inline-block; border-radius: .8rem; }
+  #shot img { max-width: 100%; max-height: calc(100vh - 9rem); border-radius: .8rem; }
+  #marks { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #marks rect { fill: #FBBF2433; stroke: #D97706; stroke-width: 2.5; }
+  #marks rect.new { fill: none; stroke: #2DD4BF; stroke-width: 3; }
+  #marks rect.hover { fill: none; stroke: #60A5FA; stroke-width: 3; }
+  #marks text { font: 700 21px "Segoe UI", Arial; fill: #FCD34D; text-anchor: middle; }
+  #busy { position: absolute; inset: 0; border-radius: .8rem; background: #0D1524B8; display: grid; place-content: center; justify-items: center; gap: 1.2rem; line-height: 1.3; direction: rtl; }
+  #busy .spin { width: 4.6rem; height: 4.6rem; }
+  #busy b { font-size: 1.6rem; }
+  .pop { position: absolute; width: 17.5rem; line-height: 1.4; direction: rtl; text-align: right; background: #1B2A44; color: var(--text);
+         border: 1px solid #6B5320; border-radius: .9rem; padding: .9rem 1.1rem; box-shadow: 0 1rem 2.4rem #0008; }
+  .pop small { font-size: 1rem; color: var(--amber); font-weight: 600; }
+  .pop b { display: block; font-size: 1.65rem; }
+  .pop > span { font-size: 1.02rem; color: var(--soft); }
+  #versions { display: inline-flex; margin-top: 1rem; background: var(--card); border-radius: .8rem; padding: .3rem; }
+  #versions button { background: none; color: var(--soft); padding: .5rem 1.3rem; border-radius: .6rem; font-size: 1.05rem; }
+  #versions button.on { background: #30456A; color: #fff; }
+  #versions button:disabled { color: #4B5F80; cursor: default; }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+</style>
+</head>
+<body>
+<aside id="panel">
+  <div class="brand"><b class="ltr">ShareSafe AI</b><span id="name"></span></div>
+  <div id="hero" aria-live="polite"><div id="count"></div><div><h1 id="title"></h1><p id="text"></p></div></div>
+  <div id="results"></div>
+  <div id="buttons"></div>
+  <p id="scope">מזהה כרגע צילומי מסך של הזמנות. בתמונות אחרות ייתכנו פספוסים.</p>
+  <button id="technical" hidden>פירוט טכני</button>
+</aside>
+<dialog id="details">
+  <h2>פירוט טכני</h2>
+  <div id="how"></div>
+  <h3>מה רץ</h3>
+  <ul id="log"></ul>
+  <form method="dialog"><button class="other">סגירה</button></form>
+</dialog>
+<main id="view">
+  <div id="drop" role="button" tabindex="0">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5L7 9M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+    <b>גררו לכאן צילום מסך</b><span>או לחצו לבחירת קובץ, או הדביקו עם <span class="ltr">Ctrl+V</span></span>
+  </div>
+  <div id="paper" hidden>
+    <div id="shot">
+      <img id="image" alt="צילום המסך שנבדק">
+      <svg id="marks" aria-hidden="true"></svg>
+      <div id="pops"></div>
+      <div id="busy" hidden><div class="spin"></div><b></b></div>
+    </div>
+    <br>
+    <div id="versions"><button data-v="original">מקורי</button><button data-v="masked">אחרי הסתרה</button><button data-v="repaired">אחרי תיקון</button></div>
+  </div>
+</main>
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+const el = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+// Text without Hebrew letters (a number, @name) keeps its left-to-right order inside a Hebrew line.
+const show = t => /[\u05d0-\u05ea]/.test(t) ? esc(t) : `<span class="ltr">${esc(t)}</span>`;
+const count = (n, one, many) => n === 1 ? one : `${n} ${many}`;
+
+// The attack can rebuild these two for now; the other details are hidden but not attacked yet.
+const ATTACKED = ["תעודת זהות", "שם מלא"];
+let scan = null, current = "", run = 0;
+
+/* ---- the engine: every call does the real work on this computer ---- */
+async function call(path, body) {
+  let response;
+  try { response = await fetch(path, { method: "POST", body, headers: { "X-ShareSafe": "1" } }); }
+  catch { throw new Error("התוכנה לא רצה. מפעילים אותה מחדש ומרעננים את הדף."); }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+
+/* ---- the screen ---- */
+function hero(kind, number, title, text = "") {
+  el("hero").className = kind;
+  el("count").className = kind === "busy" ? "spin" : "";
+  el("count").textContent = kind === "busy" ? "" : number;
+  el("count").hidden = number === "";
+  el("title").textContent = title;
+  el("text").textContent = text;
+}
+function busy(title) {
+  hero("busy", 0, title);
+  buttons();
+  el("pops").replaceChildren();
+  el("busy").hidden = false;
+  el("busy").querySelector("b").textContent = title;
+}
+function buttons(...items) {
+  el("buttons").replaceChildren(...items.map(([label, action, main]) => {
+    const b = document.createElement("button");
+    b.className = main ? "main" : "other";
+    b.textContent = label;
+    b.onclick = action;
+    return b;
+  }));
+}
+function results(...groups) {  // [title, [{name, status, kind, detail, bbox}]]
+  el("results").replaceChildren(...groups.filter(g => g[1].length).flatMap(([title, rows]) => {
+    const h = document.createElement("h2"), ul = document.createElement("ul");
+    h.textContent = title;
+    for (const r of rows) {
+      const li = document.createElement("li");
+      li.className = r.kind || "";
+      li.innerHTML = `<div>${r.name}${r.detail ? `<small>${r.detail}</small>` : ""}</div><em>${r.status}</em>`;
+      li.onmouseenter = () => el("marks").insertAdjacentHTML("beforeend", rect(r.bbox, "hover", 4));
+      li.onmouseleave = () => document.querySelectorAll("#marks .hover").forEach(x => x.remove());
+      ul.append(li);
+    }
+    return [h, ul];
+  }));
+}
+const rect = ([x, y, w, h], kind, pad) => `<rect class="${kind}" x="${x - pad}" y="${y - pad}" width="${w + 2 * pad}" height="${h + 2 * pad}" rx="5"/>`;
+const log = (what, seconds) => el("log").insertAdjacentHTML("beforeend", `<li>${what} · ${seconds.toFixed(2)} שנ׳</li>`);
+
+/* The technical details: how each guess was made, and how the clues to hide were chosen. */
+const HOW = {
+  "תעודת זהות": g => `${show(g.how.prefix)} הוא מספר של 8 ספרות, ולכן הוא יכול להיות תחילת תעודת זהות. הספרה התשיעית היא <b>ספרת ביקורת</b>, שמחושבת מ-8 האחרות. מתוך ${g.how.tried} אפשרויות רק אחת תקינה: ${show(g.how.valid.join(", "))}.`,
+  "שם מלא": g => `הברכה נותנת את השם הפרטי, ${esc(g.how.first_name)}. שם המשתמש מכיל את ${show(g.how.latin)}, ולפי <b>טבלת תעתיק</b> זה ${esc(g.how.surname)}.`,
+};
+function explain(hidden) {
+  const guesses = scan.guesses;
+  let html = guesses.map(g => `<h3>איך נוצר הניחוש: ${g.name}</h3><p>${HOW[g.name](g)}</p>`).join("");
+  if (hidden) html += `<h3>איך נבחר מה להסתיר</h3>
+    <ul>${guesses.map(g => `<li>${g.name} נשען על: ${g.clues.map(c => `<b>${show(c.text)}</b>`).join(" + ")}</li>`).join("")}</ul>
+    <p>מספיק להסתיר רמז אחד מכל ניחוש. מחפשים את הקבוצה הקטנה ביותר שפוגעת בכל הניחושים (<b>Hitting Set</b>), בבחירה <b>חמדנית</b>: בכל פעם מסתירים את הרמז ששובר הכי הרבה ניחושים, ואף פעם לא שדה שהנציג צריך. נבחרו: ${hidden.map(h => `<b>${show(h.text)}</b>`).join(", ")}.</p>`;
+  el("how").innerHTML = html;
+}
+
+function picture(version) {
+  el("image").src = `/image/${scan.id}/${version}`;
+  const now = version === current;
+  el("marks").style.display = el("pops").style.display = now ? "" : "none";
+  document.querySelectorAll("#versions button").forEach(b => b.classList.toggle("on", b.dataset.v === version));
+}
+function newest(version) {
+  current = version;
+  const order = ["original", "masked", "repaired"];
+  document.querySelectorAll("#versions button").forEach(b => { b.disabled = order.indexOf(b.dataset.v) > order.indexOf(version); });
+  picture(version);
+}
+/* A small window beside each hidden detail that can be rebuilt. Two neighbours open up and down. */
+function pops(guesses) {
+  const sorted = [...guesses].sort((a, b) => a.mask[1] - b.mask[1]);
+  el("pops").innerHTML = sorted.map((g, i) => {
+    const [x, y] = g.mask, up = sorted.length > 1 && i === 0;
+    const place = up ? `bottom:${100 - 100 * (y + 6) / scan.height}%` : `top:${100 * (y - 6) / scan.height}%`;
+    return `<div class="pop" style="right:${100 - 100 * x / scan.width + 2}%;${place}"><small>אפשר לשחזר: ${g.name}</small><b>${show(g.value)}</b><span>מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}</span></div>`;
+  }).join("");
+}
+
+/* ---- 1. analyse: read the image and hide the details ---- */
+async function open(file) {
+  const mine = ++run;
+  scan = null;
+  el("drop").hidden = true; el("paper").hidden = false; el("versions").style.visibility = "hidden";
+  el("marks").replaceChildren(); el("results").replaceChildren(); el("log").replaceChildren(); el("how").replaceChildren(); el("technical").hidden = true;
+  el("name").textContent = file.name || "תמונה שהודבקה";
+  el("image").src = URL.createObjectURL(file);
+  busy("מנתח את התמונה…");
+  await work(mine, () => call("/scan", file), data => {
+    scan = data;
+    el("marks").setAttribute("viewBox", `0 0 ${data.width} ${data.height}`);
+    el("versions").style.visibility = "";
+    el("technical").hidden = false;
+    log(`קריאה והסתרה · ${data.masks.length + data.texts} אזורי טקסט · ${data.masks.length} הוסתרו`, data.seconds);
+    if (!data.masks.length) {
+      newest("original");
+      hero("", "?", "לא זוהו פרטים אישיים", "זה לא אומר שאין כאן כאלה, רק שהמערכת לא זיהתה.");
+      return buttons(["תמונה אחרת", pick, true]);
+    }
+    newest("masked");
+    hero("", data.masks.length, count(data.masks.length, "פרט אישי אחד הוסתר", "פרטים אישיים הוסתרו"), "האם אפשר לגלות אותם ממה שנשאר גלוי?");
+    results(["פרטים שזוהו", data.masks.map(m => ({ ...m, status: "הוסתר" }))]);
+    buttons(["תקיפה ראשונית", attack, true], ["תמונה אחרת", pick]);
+  });
+}
+
+/* ---- 2. attack the masked image ---- */
+function attack() {
+  busy("תוקף את התמונה…");
+  return work(run, () => call(`/attack/${scan.id}`), data => {
+    scan.guesses = data.guesses;
+    log(`תקיפה על התמונה המוסתרת · 2 דרכים · ${data.guesses.length} ניחושים`, data.seconds);
+    results(["פרטים שהוסתרו", rows(data.guesses, "לא שוחזר")]);
+    explain();
+    const n = data.guesses.length;
+    if (n) {
+      el("marks").innerHTML = data.guesses.map(g => g.clues.map(c => rect(c.bbox, "", 5)).join("") + value(g)).join("");
+      pops(data.guesses);
+      hero("leak", n, count(n, "פרט אחד אפשר לשחזר", "פרטים אפשר לשחזר"), n === 1 ? "למרות שהוסתר, לפי מה שנשאר גלוי בתמונה." : "למרות שהוסתרו, לפי מה שנשאר גלוי בתמונה.");
+      buttons(["להסתיר את הרמזים", repair, true], ["תמונה אחרת", pick]);
+    } else if (scan.masks.some(m => ATTACKED.includes(m.name))) {
+      hero("safe", 0, "לא נמצאה דליפה", "לא הצלחנו לשחזר ת״ז או שם מלא.");
+      buttons(["תמונה אחרת", pick, true], ["שמירת התמונה", save]);
+    } else {
+      hero("", "–", "אין כאן מה לתקוף עדיין", "כרגע המערכת תוקפת רק ת״ז ושם מלא, והם לא זוהו בתמונה הזאת.");
+      buttons(["תמונה אחרת", pick, true], ["שמירת התמונה", save]);
+    }
+  });
+}
+const value = g => `<text x="${g.mask[0] + g.mask[2] / 2}" y="${g.mask[1] + g.mask[3] / 2 + 7}">${esc(g.value)}</text>`;
+function rows(guesses, fine) {
+  const left = [...guesses];
+  const list = scan.masks.map(m => {
+    const i = left.findIndex(g => g.name === m.name || String(g.mask) === String(m.bbox));
+    if (i >= 0) {
+      const [g] = left.splice(i, 1);
+      return { name: g.name, bbox: m.bbox, kind: "bad", status: "אפשר לשחזר", detail: `${show(g.value)} · מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}` };
+    }
+    return ATTACKED.includes(m.name) ? { ...m, kind: "good", status: fine } : { ...m, status: "עוד לא נבדק" };
+  });
+  return list.sort((a, b) => (b.kind === "bad") - (a.kind === "bad"));
+}
+
+/* ---- 3. hide the clues and attack the repaired image ---- */
+function repair() {
+  busy("מסתיר את הרמזים ותוקף שוב…");
+  return work(run, () => call(`/repair/${scan.id}`), data => {
+    log(`תיקון ותקיפה חוזרת · ${data.hidden.length} הוסתרו · ${data.guesses.length} ניחושים`, data.seconds);
+    explain(data.hidden);
+    newest("repaired");
+    el("marks").innerHTML = data.hidden.map(h => rect(h.bbox, "new", 2)).join("");
+    results(["רמזים שהוסתרו", data.hidden.map(h => ({ name: show(h.text), detail: esc(h.why), bbox: h.bbox, kind: "good", status: "הוסתר" }))],
+            ["פרטים שהוסתרו", rows(data.guesses, "כבר לא ניתן לשחזר")],
+            ["נשאר גלוי לנציג השירות", data.needed.map(n => ({ name: n.name, bbox: n.bbox, status: show(n.text) }))]);
+    const n = data.guesses.length;
+    if (n) hero("leak", n, "עדיין יש דליפה", data.warnings[0]);
+    else hero("safe", 0, scan.guesses.length === 1 ? "הדליפה נסגרה" : "הדליפות נסגרו", "תקפנו שוב את התמונה המתוקנת, ולא הצלחנו לשחזר ת״ז או שם.");
+    buttons(["שמירת התמונה", save, true], ["תמונה אחרת", pick]);
+  });
+}
+
+/* Run one engine call; a newer image or an error replaces its answer. */
+async function work(mine, ask, answer) {
+  try {
+    const data = await ask();
+    if (mine === run) { el("busy").hidden = true; el("marks").replaceChildren(); answer(data); }
+  } catch (error) {
+    if (mine !== run) return;
+    el("busy").hidden = true;
+    hero("", "!", "הבדיקה נעצרה", error.message);
+    buttons(["תמונה אחרת", pick, true]);
+  }
+}
+function save() {
+  const a = document.createElement("a");
+  a.href = `/image/${scan.id}/${current}`;
+  a.download = "sharesafe.png";
+  a.click();
+}
+
+el("technical").onclick = () => el("details").showModal();
+el("details").onclick = e => { if (e.target === el("details")) el("details").close(); };  // a click outside closes it
+
+/* ---- getting an image in: drop, choose or paste ---- */
+const pick = () => el("file").click();
+el("drop").onclick = pick;
+el("drop").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+el("file").onchange = e => { if (e.target.files[0]) open(e.target.files[0]); e.target.value = ""; };
+document.querySelectorAll("#versions button").forEach(b => { b.onclick = () => picture(b.dataset.v); });
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("over"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("over"); });
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("over"); if (e.dataTransfer.files[0]) open(e.dataTransfer.files[0]); });
+addEventListener("paste", e => { const f = [...e.clipboardData.files][0]; if (f) open(f); });
+
+hero("", "", "בדיקת צילום מסך", "מה אפשר לגלות מהתמונה, גם אחרי שהפרטים הוסתרו? הכול רץ על המחשב הזה.");
+</script>
+</body>
+</html>
