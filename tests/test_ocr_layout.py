@@ -105,3 +105,25 @@ def test_a_label_we_do_not_know_keeps_its_first_reading(monkeypatch):
     monkeypatch.setattr(Image, "open", lambda path: Image.new("L", (800, 200), 255))
     [region] = tesseract.read_regions("x.png")
     assert region.label_text == "קופון"
+
+
+def test_a_row_that_is_only_a_label_is_not_cut():
+    # Beside a mask only the label is left: "שם מלא:" is not the label "שם" with the value "מלא".
+    for row in ([w("שם", 720), w("מלא:", 680)], [w("כתובת", 710), w("למשלוח", 650)]):
+        assert split_label(row) == ([], row)
+
+
+def test_a_short_latin_row_that_is_really_a_hebrew_label_is_read_again(monkeypatch):
+    # "נייד:" beside a mask, in a thin font, came back as "Tm".
+    from PIL import Image
+    from sharesafe.ocr import tesseract
+    monkeypatch.setattr(tesseract, "layout_words", lambda image: [w("Tm", 710), w("@dana.cohen84", 600, y=200)])
+
+    def read_again(image, box, lang):
+        if box[1] > 150:
+            return "@dana.cohen84", 90.0
+        return {"eng": "Tm", "heb+eng": "Tm", "heb": "נייד:"}[lang], 60.0
+
+    monkeypatch.setattr(tesseract, "read_again", read_again)
+    monkeypatch.setattr(Image, "open", lambda path: Image.new("L", (800, 300), 255))
+    assert [r.text for r in tesseract.read_regions("x.png")] == ["נייד", "@dana.cohen84"]

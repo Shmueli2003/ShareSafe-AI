@@ -136,6 +136,8 @@ def split_label(row: list[Word], is_label=None) -> tuple[list[Word], list[Word]]
     if is_label is None:
         from sharesafe.masking.field_inference import infer_field_type
         is_label = lambda text: infer_field_type(text) is not None  # noqa: E731
+    if is_label(row_text(row)):  # the whole row is a label ("שם מלא:" beside a mask): no value to cut off
+        return [], row
     for n in (3, 2, 1):  # the longest known label first ("מספר הזמנה" before "מספר")
         if n < len(row) and is_label(" ".join(w.text for w in row[:n])):
             return row[:n], row[n:]
@@ -256,6 +258,12 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
 
         value_box = text_band(value_words)
         text, conf, words = row_text(value_words), mean_conf(value_words), tuple(value_words)
+        if not label_words and len(row) <= 3 and not HEBREW_LETTER.search(text):
+            # Beside a mask a label is alone on its row; a short Latin row may be one that was misread.
+            known = read_label_again(image, value_box)
+            if known:
+                regions.append(OcrRegion(text=known, bbox=value_box, label_text=None, label_bbox=None))
+                continue
         latin_value = not HEBREW_LETTER.search(text) or MIXED_WORD.search(text)
         if latin_value or conf < LOW_CONFIDENCE:
             # Latin (written left to right) or unsure: read again with the English model.
