@@ -55,3 +55,9 @@ def test_other_finders_can_mark_a_start_too():
     row = line("החבילה תימסר לדנה כהן")
     before, name = split_details([row], [lambda text: [text.index("לדנה")]])
     assert (before.text, name.text) == ("החבילה תימסר", "לדנה כהן")
+
+
+def test_a_phone_after_words_is_a_region_of_its_own():
+    # "עדכון ב-SMS:" was read as "עדכון :SMS-2", so the line has no label; only the number is hidden.
+    before, phone = split_details([line("עדכון :SMS-2 +972-52-7654321")])
+    assert (before.text, phone.text) == ("עדכון :SMS-2", "+972-52-7654321")
