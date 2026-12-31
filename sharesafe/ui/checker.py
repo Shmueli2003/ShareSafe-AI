@@ -1,8 +1,10 @@
 """One uploaded screenshot through the engine, as plain data for the page.
 
-scan():   save a clean copy (no metadata), then baseline masking (OCR, labels, Presidio).
-attack(): read the masked image again with OCR, as someone who received it would, and attack it.
-repair(): hide the clues, draw them on the image, and attack the repaired image the same way.
+scan():   save a clean copy (no metadata). If someone already hid details in it, find their
+          boxes and keep the image as it is; otherwise hide the details ourselves (baseline masking).
+attack(): read the masked image with OCR, as someone who received it would, and attack it.
+          In an image someone else hid, also list the details they left visible.
+repair(): hide the clues and the forgotten details, draw them on the image, and attack it the same way.
 
 The window shows what the system itself knows: guesses, never whether they are
 right. It has no label file and no true values (rule 1), so any order screenshot
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import io
 import secrets
+import shutil
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
@@ -23,6 +26,9 @@ from sharesafe.attack.routes.full_name import first_name_from_greeting, most_com
 from sharesafe.attack.routes.id_check_digit import is_valid_israeli_id
 from sharesafe.config import SCENARIOS
 from sharesafe.contracts import AttackerView, Guess, MaskRegion, TextRegion
+from sharesafe.masking.baseline import decide
+from sharesafe.masking.find_masks import name_masks
+from sharesafe.repair.hide import hide
 from sharesafe.repair.image import draw_repair, reread
 from sharesafe.repair.loop import repair
 
@@ -42,13 +48,23 @@ class UploadError(ValueError):
 @dataclass
 class Upload:
     folder: Path
-    masks: tuple[MaskRegion, ...]     # drawn by the baseline masking
-    view: AttackerView | None = None  # what the attacker read in the masked image; None before an attack
+    masks: tuple[MaskRegion, ...]     # drawn by the baseline masking, or found in the image
+    found: bool                       # True: someone else drew the masks
+    view: AttackerView | None = None  # what the attacker reads in the masked image
+    visible: tuple[tuple[TextRegion, str], ...] = ()  # (text, field type) of details someone else left visible
+    attacked: bool = False
 
 
 def _baseline_mask(image_path: Path, out_path: Path, scenario):
     from sharesafe.masking.baseline import baseline_mask  # needs Tesseract and Presidio
     return baseline_mask(image_path, out_path, scenario)
+
+
+def _find_masks(image_path: Path) -> tuple[MaskRegion, ...]:
+    from PIL import Image
+    from sharesafe.masking.find_masks import find_masks  # needs numpy
+    with Image.open(image_path) as img:
+        return find_masks(img)
 
 
 def read_masked(image_path: Path, masks: list[MaskRegion]) -> AttackerView:
@@ -73,11 +89,14 @@ class Checker:
     """Keeps the images of this session in work_dir (the server deletes the folder when it stops)."""
 
     def __init__(self, work_dir: Path, scenario: str = "customer_service",
-                 mask: Callable = _baseline_mask, read: Callable = read_masked):
+                 mask: Callable = _baseline_mask, read: Callable = read_masked,
+                 find: Callable = _find_masks, detect: Callable | None = None):
         self.work_dir = Path(work_dir)
         self.scenario = SCENARIOS[scenario]  # MOCK: one fixed scenario (config.SCENARIOS)
         self._mask = mask
         self._read = read
+        self._find = find
+        self._detect = detect  # finds IDs, phones and emails in a text; None: Presidio with our recognizers
         self._uploads: dict[str, Upload] = {}
 
     def scan(self, data: bytes) -> dict:
@@ -86,12 +105,20 @@ class Checker:
         folder = self.work_dir / upload_id
         folder.mkdir(parents=True)
         width, height = save_clean_copy(data, folder / "original.png")
+        found = self._find(folder / "original.png")
+        if found:
+            shutil.copyfile(folder / "original.png", folder / "masked.png")
+            view = name_masks(self._read(folder / "masked.png", list(found)))
+            self._uploads[upload_id] = Upload(folder, view.masks, found=True, view=first_reading(view))
+            return {"id": upload_id, "width": width, "height": height, "found": True,
+                    "masks": [{"name": NAMES.get(m.field_type, "פרט שהוסתר"), "bbox": m.bbox} for m in view.masks],
+                    "texts": len(view.texts), "seconds": time.perf_counter() - start}
         result = self._mask(folder / "original.png", folder / "masked.png", self.scenario)
-        self._uploads[upload_id] = Upload(folder, result.view.masks)
+        self._uploads[upload_id] = Upload(folder, result.view.masks, found=False)
         # A detail found by its form (a phone in a chat) has no label; its type is known to the masking.
         types = [m.field_type for m in result.masks] or [m.field_type for m in result.view.masks]
         return {
-            "id": upload_id, "width": width, "height": height,
+            "id": upload_id, "width": width, "height": height, "found": False,
             "masks": [{"name": NAMES.get(t, "פרט אישי"), "bbox": m.bbox}
                       for m, t in zip(result.view.masks, types, strict=True)],
             "texts": len(result.view.texts),
@@ -101,27 +128,32 @@ class Checker:
     def attack(self, upload_id: str) -> dict:
         start = time.perf_counter()
         upload = self._uploads[upload_id]
-        view = self._read(upload.folder / "masked.png", list(upload.masks))
-        # Every OCR run names its regions r1, r2, ...; the repaired image is read once more later.
-        upload.view = replace(view, texts=tuple(replace(t, id=f"first-{t.id}") for t in view.texts))
-        guesses = leaks(run_attack(upload.view), upload.view)
-        return {"guesses": [describe(g, upload.view) for g in guesses], "texts": len(view.texts),
-                "seconds": time.perf_counter() - start}
+        if upload.view is None:
+            upload.view = first_reading(self._read(upload.folder / "masked.png", list(upload.masks)))
+        view = upload.view
+        guesses = leaks(run_attack(view), view)
+        if upload.found:
+            # A text that already serves a guess is a clue; the repair deals with it.
+            clues = {c for g in guesses for c in g.clue_ids}
+            upload.visible = tuple((t, kind) for t, kind, _ in decide(view.texts, self.scenario, self._detect)
+                                   if t.id not in clues)
+        upload.attacked = True
+        return {"guesses": [describe(g, view) for g in guesses],
+                "visible": [{"name": NAMES[kind], "text": t.text, "bbox": t.bbox} for t, kind in upload.visible],
+                "texts": len(view.texts), "seconds": time.perf_counter() - start}
 
     def repair(self, upload_id: str) -> dict:
         start = time.perf_counter()
         upload = self._uploads[upload_id]
+        if not upload.attacked:
+            raise KeyError(upload_id)
         before = upload.view
-        if before is None:
-            raise KeyError(upload_id)  # not attacked yet
-        try:
-            result = repair(before, self.scenario)
-        except ValueError as e:  # no room for a uniform mask, or it would cover other text
-            raise UploadError("מצאנו דליפה, אבל עדיין לא יודעים להסתיר אותה במבנה כזה של תמונה.") from e
+        # The forgotten details first: hiding one can turn another text into a clue to it.
+        result = repair(hide(before, [t.id for t, _ in upload.visible]), self.scenario)
         drawn = draw_repair(upload.folder / "masked.png", upload.folder / "repaired.png", before, result.view)
         after = self._read(upload.folder / "repaired.png", list(upload.masks) + drawn)
         # As in the repair loop: the system knows what is under the masks it added itself.
-        added = {m.id for m in drawn}
+        added = {h.region_id for h in result.hidden}
         guesses = leaks((g for g in run_attack(after) if g.target_mask_id not in added), after)
 
         texts = {t.id: t for t in before.texts}
@@ -129,6 +161,7 @@ class Checker:
         return {
             "hidden": [{"text": texts[h.region_id].text, "why": h.explanation, "bbox": boxes[h.region_id]}
                        for h in result.hidden],
+            "covered": [{"name": NAMES[kind], "text": t.text, "bbox": boxes[t.id]} for t, kind in upload.visible],
             "warnings": [c.explanation for c in result.conflicts],
             "guesses": [describe(g, after) for g in guesses],
             "needed": [{"name": NAMES[t.field_type], "text": t.text, "bbox": t.bbox}
@@ -165,6 +198,12 @@ def save_clean_copy(data: bytes, path: Path) -> tuple[int, int]:
     return clean.size
 
 
+def first_reading(view: AttackerView) -> AttackerView:
+    """The same view with ids of its own: every OCR run names its texts r1, r2, ..., and the
+    repaired image is read once more later."""
+    return replace(view, texts=tuple(replace(t, id=f"first-{t.id}") for t in view.texts))
+
+
 def leaks(guesses: Iterable[Guess], view: AttackerView) -> list[Guess]:
     """The attacker's best guess of each kind for each mask, each value once.
 
@@ -189,7 +228,7 @@ def describe(guess: Guess, view: AttackerView) -> dict:
     mask = next(m for m in view.masks if m.id == guess.target_mask_id)
     return {
         "target": guess.target_type, "name": NAMES[guess.target_type], "value": guess.value, "mask": mask.bbox,
-        "clues": [{"text": texts[c].text, "bbox": texts[c].bbox, "source": source(texts[c])} for c in guess.clue_ids],
+        "clues": [{"text": texts[c].text, "bbox": texts[c].bbox, "source": source(texts[c], guess.route)} for c in guess.clue_ids],
         "how": how(guess, [texts[c].text for c in guess.clue_ids]),
     }
 
@@ -201,15 +240,23 @@ def how(guess: Guess, clues: list[str]) -> dict:
         digits = [str(d) for d in range(10)]
         return {"prefix": prefix, "tried": len(digits),
                 "valid": [d for d in digits if is_valid_israeli_id(prefix + d)]}
+    if guess.route != "full_name":
+        return {}  # the hidden value is simply written in the clue
     first_name = next(name for t in clues if (name := first_name_from_greeting(t)))
     # The same choice as the route: the last part of the username that is a known surname.
     latin, surname = next((w, s) for t in clues for w in reversed(name_tokens(t)) if (s := most_common_spelling(w)))
     return {"first_name": first_name, "latin": latin, "surname": surname}
 
 
-def source(text: TextRegion) -> str:
+# What to call a clue that has no label, by the route that used it.
+KINDS = {"id_check_digit": "מספר", "full_name": "שם משתמש", "phone_link": "קישור", "address": "שורה בהודעה"}
+
+
+def source(text: TextRegion, route: str) -> str:
     """What to call a clue: the label next to it, or what kind of text it is."""
     label = (text.label_text or "").strip().rstrip(":").strip()
     if label:
         return label
-    return "ברכה" if first_name_from_greeting(text.text) else "שם משתמש"
+    if route == "full_name" and first_name_from_greeting(text.text):
+        return "ברכה"
+    return KINDS[route]

@@ -265,7 +265,8 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
                 regions.append(OcrRegion(text=known, bbox=value_box, label_text=None, label_bbox=None))
                 continue
         latin_value = not HEBREW_LETTER.search(text) or MIXED_WORD.search(text)
-        if latin_value or conf < LOW_CONFIDENCE:
+        is_known_label = infer_field_type(text) is not None  # the first reading was right, however unsure
+        if not is_known_label and (latin_value or conf < LOW_CONFIDENCE):
             # Latin (written left to right) or unsure: read again with the English model.
             latin, latin_conf = read_again(image, value_box, "eng")
             if latin and (latin_value or latin_conf > conf):  # an empty re-read keeps the layout text

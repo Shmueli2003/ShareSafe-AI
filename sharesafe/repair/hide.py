@@ -6,6 +6,9 @@ formula as the baseline masks (contracts.uniform_mask_bbox), so a later mask
 looks exactly like an earlier one and its width does not reveal the length of
 what it hides. The attack then runs again on the result.
 
+Where the uniform mask does not fit (a long line, no room, or it would cover other
+visible text) the region is covered as it is: hiding the clue matters more than the width.
+
 Never reads ground truth (rule 1): it works only on the attacker's view.
 """
 
@@ -14,7 +17,16 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from sharesafe.config import UNIFORM_MASK_WIDTH_PX
-from sharesafe.contracts import AttackerView, MaskRegion, boxes_overlap, uniform_mask_bbox
+from sharesafe.contracts import AttackerView, BBox, MaskRegion, TextRegion, boxes_overlap, uniform_mask_bbox
+
+
+def mask_bbox(text: TextRegion, others: Iterable[TextRegion], width: int) -> BBox:
+    """The uniform-width box of a text, or the text's own box where the uniform one does not fit."""
+    try:
+        box = uniform_mask_bbox(text.bbox, width)
+    except ValueError:  # wider than the mask, or no room on its left
+        return text.bbox
+    return text.bbox if any(boxes_overlap(box, t.bbox) for t in others) else box
 
 
 def hide(view: AttackerView, region_ids: Iterable[str],
@@ -30,18 +42,10 @@ def hide(view: AttackerView, region_ids: Iterable[str],
     if not_visible:
         raise ValueError(f"only visible text regions can be hidden: {not_visible}")
 
+    kept = tuple(t for t in view.texts if t.id not in ids)
     new_masks = tuple(
-        MaskRegion(id=i, bbox=uniform_mask_bbox(visible[i].bbox, width), style="opaque",
+        MaskRegion(id=i, bbox=mask_bbox(visible[i], kept, width), style="opaque",
                    label_text=visible[i].label_text, field_type=visible[i].field_type)
         for i in ids
     )
-    kept = tuple(t for t in view.texts if t.id not in ids)
-
-    # A uniform mask is wider than most fields. If it would also cover another
-    # visible text, the view would no longer match the image: stop clearly.
-    for mask in new_masks:
-        for t in kept:
-            if boxes_overlap(mask.bbox, t.bbox):
-                raise ValueError(f"the mask for {mask.id} would cover the visible text {t.id}")
-
     return AttackerView(image_id=view.image_id, texts=kept, masks=view.masks + new_masks)

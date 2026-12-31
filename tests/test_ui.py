@@ -14,7 +14,7 @@ from dataclasses import replace
 import pytest
 from PIL import Image
 
-from sharesafe.contracts import AttackerView, boxes_overlap
+from sharesafe.contracts import AttackerView, MaskRegion, TextRegion, boxes_overlap
 from sharesafe.evaluation import end_to_end
 from sharesafe.labels import parse_label_file
 from sharesafe.masking.baseline import BaselineResult
@@ -29,8 +29,11 @@ def png(size=(1080, 1400), **save) -> bytes:
     return out.getvalue()
 
 
-def checker(tmp_path, data=None, view=None) -> Checker:
-    """A checker that "reads" the canonical order (or data, or view) in every image, instead of OCR."""
+def checker(tmp_path, data=None, view=None, found=()) -> Checker:
+    """A checker that "reads" the canonical order (or data, or view) in every image, instead of OCR.
+
+    found: the masks someone else already drew on the image.
+    """
     view = view or end_to_end.label_view(parse_label_file(data or canonical()))
 
     def mask(image_path, out_path, scenario):
@@ -42,7 +45,7 @@ def checker(tmp_path, data=None, view=None) -> Checker:
         texts = [t for t in view.texts if not any(boxes_overlap(t.bbox, m.bbox) for m in masks)]
         return AttackerView("read", tuple(replace(t, id=f"r{i}") for i, t in enumerate(texts, 1)), tuple(masks))
 
-    return Checker(tmp_path, mask=mask, read=read)
+    return Checker(tmp_path, mask=mask, read=read, find=lambda image_path: tuple(found), detect=lambda text: [])
 
 
 def attacked(c: Checker) -> tuple[str, dict]:
@@ -106,7 +109,7 @@ def test_an_image_without_clues_has_no_guesses(tmp_path):
     assert result["guesses"] == []
 
 
-def test_a_repair_that_does_not_fit_the_image_is_explained(tmp_path):
+def test_a_clue_without_room_for_a_uniform_mask_is_hidden_anyway(tmp_path):
     # In a layout we do not know, the uniform mask can have no room, or would cover other text.
     view = end_to_end.label_view(parse_label_file(canonical()))
     clue = next(t for t in view.texts if t.text == "12345678")
@@ -114,8 +117,79 @@ def test_a_repair_that_does_not_fit_the_image_is_explained(tmp_path):
     crowded = replace(view, texts=(*view.texts, replace(clue, id="t99", text="סניף", bbox=(x - w, y, w - 9, h))))
     c = checker(tmp_path, view=crowded)
     upload_id, _ = attacked(c)
-    with pytest.raises(UploadError, match="מבנה"):
-        c.repair(upload_id)
+    result = c.repair(upload_id)
+    assert "12345678" in [h["text"] for h in result["hidden"]] and result["guesses"] == []
+
+
+# --- an image that someone else already masked ------------------------------------------
+
+def region(region_id, value, y, label=None, field_type=None, w=160):
+    return TextRegion(id=region_id, text=value, bbox=(560 - w, y, w, 16), label_text=label, field_type=field_type)
+
+
+def drawn(mask_id, y):
+    return MaskRegion(id=mask_id, bbox=(400, y - 4, 165, 26), style="opaque", label_text=None, field_type=None)
+
+
+def delivery(*extra, hidden=("full_name", "phone", "address")) -> tuple[AttackerView, tuple[MaskRegion, ...]]:
+    """A delivery message as its owner sent it: what is still written, and the boxes they drew."""
+    rows = {"full_name": ("שם:", 300), "phone": ("נייד:", 340), "address": ("כתובת:", 380)}
+    labels = [TextRegion(id=f"l-{t}", text=rows[t][0], bbox=(680, rows[t][1], 60, 16), label_text=None, field_type=None)
+              for t in hidden]
+    texts = [region("a", "שלום דנה", 100), region("b", "718204", 140, "מספר הזמנה", "order_number"),
+             region("c", "@dana.cohen84", 420, "שם משתמש", "username"), region("d", "wa.me/972527654321", 460, "קישור", "link")]
+    return (AttackerView("x", (*texts, *labels, *extra), ()),
+            tuple(drawn(f"m{i}", rows[t][1]) for i, t in enumerate(hidden, 1)))
+
+
+def test_masks_someone_else_drew_are_found_and_named(tmp_path):
+    view, found = delivery()
+    result = checker(tmp_path, view=view, found=found).scan(png())
+    assert result["found"] is True
+    assert [m["name"] for m in result["masks"]] == ["שם מלא", "טלפון", "כתובת"]
+
+
+def test_an_image_nobody_masked_goes_through_the_first_masking(tmp_path):
+    assert checker(tmp_path).scan(png())["found"] is False
+
+
+def test_what_someone_else_hid_is_attacked_and_repaired(tmp_path):
+    view, found = delivery()
+    c = checker(tmp_path, view=view, found=found)
+    upload_id, result = attacked(c)
+    assert {g["name"]: g["value"] for g in result["guesses"]} == {"שם מלא": "דנה כהן", "טלפון": "052-7654321"}
+    assert result["visible"] == []  # the link is a clue of a guess, not a detail that was forgotten
+    repaired = c.repair(upload_id)
+    assert [h["text"] for h in repaired["hidden"]] == ["@dana.cohen84", "wa.me/972527654321"]
+    assert repaired["guesses"] == [] and repaired["covered"] == []
+
+
+def test_a_detail_that_was_forgotten_is_shown_and_hidden_too(tmp_path):
+    phone = region("p", "052-7654321", 340, "נייד", "phone")
+    view, found = delivery(phone, hidden=("full_name",))
+    c = checker(tmp_path, view=view, found=found)
+    upload_id, result = attacked(c)
+    assert [v["name"] for v in result["visible"]] == ["טלפון"]
+    repaired = c.repair(upload_id)
+    assert [v["name"] for v in repaired["covered"]] == ["טלפון"]
+    # Once the phone is hidden, the link gives it away, so the link goes too.
+    assert [h["text"] for h in repaired["hidden"]] == ["@dana.cohen84", "wa.me/972527654321"]
+    assert repaired["guesses"] == []
+
+
+def test_a_forgotten_detail_is_hidden_even_when_nothing_can_be_rebuilt(tmp_path):
+    view = AttackerView("x", (region("p", "052-7654321", 340, "נייד", "phone"), region("l", "שם:", 300)), ())
+    c = checker(tmp_path, view=view, found=[drawn("m1", 300)])
+    upload_id, result = attacked(c)
+    assert result["guesses"] == [] and [v["name"] for v in result["visible"]] == ["טלפון"]
+    assert [v["name"] for v in c.repair(upload_id)["covered"]] == ["טלפון"]
+
+
+@pytest.mark.parametrize("text,expected", [("wa.me/972527654321", "קישור"), ("להרצל 25, באר שבע", "שורה בהודעה")])
+def test_a_clue_without_a_label_is_called_by_its_kind(tmp_path, text, expected):
+    view = AttackerView("x", (region("t", text, 100, w=200),), ())
+    _, result = attacked(checker(tmp_path, view=view, found=[drawn("m1", 300)]))
+    assert [c["source"] for g in result["guesses"] for c in g["clues"]] == [expected]
 
 
 def test_an_image_with_nothing_to_protect_is_not_called_clean(tmp_path):
@@ -211,3 +285,25 @@ def test_a_rendered_screenshot_through_the_real_engine(rendered_demo, tmp_path):
     assert [clue["text"] for clue in guesses["דנה כהן"]] == ["שלום דנה", "@dana.cohen84"]
     result = c.repair(upload_id)
     assert len(result["hidden"]) == 2 and result["guesses"] == []
+
+
+def test_a_screenshot_hidden_by_hand_through_the_real_engine(rendered_demo, tmp_path):  # noqa: F811
+    # The whole point: black boxes drawn by a person, and only the picture reaches the system.
+    from PIL import ImageDraw
+    lab = json.loads((rendered_demo / "order_0000_demo.json").read_text(encoding="utf-8"))
+    img = Image.open(rendered_demo / "order_0000_demo.png").convert("RGB")
+    draw = ImageDraw.Draw(img)
+    for i, f in enumerate(f for f in lab["fields"] if f["type"] in ("full_name", "national_id")):
+        x, y, w, h = f["bbox"]
+        draw.rectangle([x - 5 - 9 * i, y - 3, x + w + 4, y + h + 2], fill="black")
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    c = Checker(tmp_path)
+    result = c.scan(out.getvalue())
+    assert result["found"] is True and sorted(m["name"] for m in result["masks"]) == ["שם מלא", "תעודת זהות"]
+    attack = c.attack(result["id"])
+    assert sorted(g["value"] for g in attack["guesses"]) == ["123456782", "דנה כהן"]
+    assert sorted(v["name"] for v in attack["visible"]) == ["טלפון", "כתובת", "מייל"]
+    repaired = c.repair(result["id"])
+    assert len(repaired["hidden"]) == 2 and len(repaired["covered"]) == 3 and repaired["guesses"] == []
+    assert [n["name"] for n in repaired["needed"]] == ["מספר הזמנה", "תאריך", "סטטוס הזמנה"]

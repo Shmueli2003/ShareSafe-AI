@@ -127,3 +127,13 @@ def test_a_short_latin_row_that_is_really_a_hebrew_label_is_read_again(monkeypat
     monkeypatch.setattr(tesseract, "read_again", read_again)
     monkeypatch.setattr(Image, "open", lambda path: Image.new("L", (800, 300), 255))
     assert [r.text for r in tesseract.read_regions("x.png")] == ["נייד", "@dana.cohen84"]
+
+
+def test_a_label_read_well_the_first_time_is_not_replaced_by_a_second_reading(monkeypatch):
+    # "נייד:" was read with low confidence, and the English model was surer of "Tm".
+    from PIL import Image
+    from sharesafe.ocr import tesseract
+    monkeypatch.setattr(tesseract, "layout_words", lambda image: [Word("נייד:", (724, 433, 27, 11), 52.0)])
+    monkeypatch.setattr(tesseract, "read_again", lambda image, box, lang: ("Tm", 65.0))
+    monkeypatch.setattr(Image, "open", lambda path: Image.new("L", (800, 500), 255))
+    assert [r.text for r in tesseract.read_regions("x.png")] == ["נייד:"]

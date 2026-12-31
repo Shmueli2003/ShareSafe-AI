@@ -99,7 +99,7 @@
   <div id="hero" aria-live="polite"><div id="count"></div><div><h1 id="title"></h1><p id="text"></p></div></div>
   <div id="results"></div>
   <div id="buttons"></div>
-  <p id="scope">מזהה כרגע צילומי מסך של הזמנות. בתמונות אחרות ייתכנו פספוסים.</p>
+  <p id="scope">מתאים כרגע להזמנות ולהודעות משלוח. מזהה הסתרה במלבן כהה. בתמונות אחרות ייתכנו פספוסים.</p>
   <button id="technical" hidden>פירוט טכני</button>
 </aside>
 <dialog id="details">
@@ -112,7 +112,7 @@
 <main id="view">
   <div id="drop" role="button" tabindex="0">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0 5 5m-5-5L7 9M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-    <b>גררו לכאן צילום מסך</b><span>או לחצו לבחירת קובץ, או הדביקו עם <span class="ltr">Ctrl+V</span></span>
+    <b>גררו לכאן צילום מסך, מוסתר או לא</b><span>או לחצו לבחירת קובץ, או הדביקו עם <span class="ltr">Ctrl+V</span></span>
   </div>
   <div id="paper" hidden>
     <div id="shot">
@@ -134,8 +134,8 @@ const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;",
 const show = t => /[\u05d0-\u05ea]/.test(t) ? esc(t) : `<span class="ltr">${esc(t)}</span>`;
 const count = (n, one, many) => n === 1 ? one : `${n} ${many}`;
 
-// The attack can rebuild these two for now; the other details are hidden but not attacked yet.
-const ATTACKED = ["תעודת זהות", "שם מלא"];
+// No route tries to rebuild an email yet. A mask without a known label is tried by every route.
+const NOT_ATTACKED = ["מייל"];
 let scan = null, current = "", run = 0;
 
 /* ---- the engine: every call does the real work on this computer ---- */
@@ -194,12 +194,14 @@ const log = (what, seconds) => el("log").insertAdjacentHTML("beforeend", `<li>${
 /* The technical details: how each guess was made, and how the clues to hide were chosen. */
 const HOW = {
   "תעודת זהות": g => `${show(g.how.prefix)} הוא מספר של 8 ספרות, ולכן הוא יכול להיות תחילת תעודת זהות. הספרה התשיעית היא <b>ספרת ביקורת</b>, שמחושבת מ-8 האחרות. מתוך ${g.how.tried} אפשרויות רק אחת תקינה: ${show(g.how.valid.join(", "))}.`,
+  "טלפון": g => `המספר המוסתר כתוב גם כאן, עם קידומת בינלאומית: ${show(g.clues[0].text)}. מחליפים את <b>972</b> ב-0 ומקבלים ${show(g.value)}.`,
+  "כתובת": g => `השורה ״${esc(g.clues[0].text)}״ מכילה רחוב, מספר ועיר. הרחוב והעיר מופיעים ב<b>רשימת הרחובות הרשמית</b>, ולכן זו כתובת.`,
   "שם מלא": g => `הברכה נותנת את השם הפרטי, ${esc(g.how.first_name)}. שם המשתמש מכיל את ${show(g.how.latin)}, ולפי <b>טבלת תעתיק</b> זה ${esc(g.how.surname)}.`,
 };
 function explain(hidden) {
   const guesses = scan.guesses;
   let html = guesses.map(g => `<h3>איך נוצר הניחוש: ${g.name}</h3><p>${HOW[g.name](g)}</p>`).join("");
-  if (hidden) html += `<h3>איך נבחר מה להסתיר</h3>
+  if (hidden?.length) html += `<h3>איך נבחר מה להסתיר</h3>
     <ul>${guesses.map(g => `<li>${g.name} נשען על: ${g.clues.map(c => `<b>${show(c.text)}</b>`).join(" + ")}</li>`).join("")}</ul>
     <p>מספיק להסתיר רמז אחד מכל ניחוש. מחפשים את הקבוצה הקטנה ביותר שפוגעת בכל הניחושים (<b>Hitting Set</b>), בבחירה <b>חמדנית</b>: בכל פעם מסתירים את הרמז ששובר הכי הרבה ניחושים, ואף פעם לא שדה שהנציג צריך. נבחרו: ${hidden.map(h => `<b>${show(h.text)}</b>`).join(", ")}.</p>`;
   el("how").innerHTML = html;
@@ -213,18 +215,25 @@ function picture(version) {
 }
 function newest(version) {
   current = version;
+  // An image someone else hid has no original here: the first version is what we received.
+  document.querySelector('#versions [data-v="original"]').hidden = scan.found;
+  document.querySelector('#versions [data-v="masked"]').textContent = scan.found ? "כמו שהתקבלה" : "אחרי הסתרה";
   const order = ["original", "masked", "repaired"];
   document.querySelectorAll("#versions button").forEach(b => { b.disabled = order.indexOf(b.dataset.v) > order.indexOf(version); });
   picture(version);
 }
-/* A small window beside each hidden detail that can be rebuilt. Two neighbours open up and down. */
+/* A small window beside each hidden detail that can be rebuilt, moved apart when neighbours would overlap. */
 function pops(guesses) {
-  const sorted = [...guesses].sort((a, b) => a.mask[1] - b.mask[1]);
-  el("pops").innerHTML = sorted.map((g, i) => {
-    const [x, y] = g.mask, up = sorted.length > 1 && i === 0;
-    const place = up ? `bottom:${100 - 100 * (y + 6) / scan.height}%` : `top:${100 * (y - 6) / scan.height}%`;
-    return `<div class="pop" style="right:${100 - 100 * x / scan.width + 2}%;${place}"><small>אפשר לשחזר: ${g.name}</small><b>${show(g.value)}</b><span>מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}</span></div>`;
-  }).join("");
+  const sorted = [...guesses].sort((a, b) => a.mask[1] - b.mask[1]), height = el("shot").clientHeight, gap = 8;
+  const left = Math.min(...guesses.flatMap(g => [g.mask[0], ...g.clues.map(c => c.bbox[0])]));  // beside the marks, not over them
+  el("pops").innerHTML = sorted.map(g => `<div class="pop" style="right:${100 - 100 * left / scan.width + 2}%"><small>אפשר לשחזר: ${g.name}</small><b>${show(g.value)}</b><span>מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}</span></div>`).join("");
+  const boxes = [...el("pops").children], tall = boxes.map(b => b.offsetHeight);
+  const wish = sorted.map((g, i) => (g.mask[1] + g.mask[3] / 2) / scan.height * height - tall[i] / 2), top = [];
+  wish.forEach((y, i) => top.push(i ? Math.max(y, top[i - 1] + tall[i - 1] + gap) : y));
+  const last = top.length - 1, drift = top.reduce((sum, y, i) => sum + y - wish[i], 0) / top.length;  // keep the group around its masks
+  const move = Math.max(-top[0], Math.min(-drift, height - top[last] - tall[last]));
+  const out = Math.max(0, el("view").getBoundingClientRect().left + 8 - Math.min(...boxes.map(b => b.getBoundingClientRect().left)));
+  boxes.forEach((b, i) => { b.style.top = `${100 * (top[i] + move) / height}%`; b.style.translate = `${out}px 0`; });
 }
 
 /* ---- 1. analyse: read the image and hide the details ---- */
@@ -241,15 +250,18 @@ async function open(file) {
     el("marks").setAttribute("viewBox", `0 0 ${data.width} ${data.height}`);
     el("versions").style.visibility = "";
     el("technical").hidden = false;
-    log(`קריאה והסתרה · ${data.masks.length + data.texts} אזורי טקסט · ${data.masks.length} הוסתרו`, data.seconds);
+    log(data.found ? `קריאה וזיהוי הסתרות · ${data.texts} אזורי טקסט · ${data.masks.length} מלבנים` : `קריאה והסתרה · ${data.masks.length + data.texts} אזורי טקסט · ${data.masks.length} הוסתרו`, data.seconds);
     if (!data.masks.length) {
       newest("original");
       hero("", "?", "לא זוהו פרטים אישיים", "זה לא אומר שאין כאן כאלה, רק שהמערכת לא זיהתה.");
       return buttons(["תמונה אחרת", pick, true]);
     }
     newest("masked");
-    hero("", data.masks.length, count(data.masks.length, "פרט אישי אחד הוסתר", "פרטים אישיים הוסתרו"), "האם אפשר לגלות אותם ממה שנשאר גלוי?");
-    results(["פרטים שזוהו", data.masks.map(m => ({ ...m, status: "הוסתר" }))]);
+    if (data.found) {
+      el("marks").innerHTML = data.masks.map(m => rect(m.bbox, "new", 3)).join("");
+      hero("", data.masks.length, count(data.masks.length, "זוהתה הסתרה אחת", "הסתרות זוהו"), "מישהו כבר הסתיר כאן פרטים. האם זה מספיק?");
+    } else hero("", data.masks.length, count(data.masks.length, "פרט אישי אחד הוסתר", "פרטים אישיים הוסתרו"), "האם אפשר לגלות אותם ממה שנשאר גלוי?");
+    results([data.found ? "מה שהוסתר" : "פרטים שזוהו", data.masks.map(m => ({ ...m, status: "הוסתר" }))]);
     buttons(["תקיפה ראשונית", attack, true], ["תמונה אחרת", pick]);
   });
 }
@@ -259,25 +271,29 @@ function attack() {
   busy("תוקף את התמונה…");
   return work(run, () => call(`/attack/${scan.id}`), data => {
     scan.guesses = data.guesses;
-    log(`תקיפה על התמונה המוסתרת · 2 דרכים · ${data.guesses.length} ניחושים`, data.seconds);
-    results(["פרטים שהוסתרו", rows(data.guesses, "לא שוחזר")]);
+    log(`תקיפה על התמונה המוסתרת · ${data.guesses.length} ניחושים`, data.seconds);
+    const n = data.guesses.length, left = data.visible.length;
+    results(["פרטים שהוסתרו", rows(data.guesses, "לא שוחזר")],
+            ["נשארו גלויים", data.visible.map(v => ({ ...v, kind: "bad", status: "גלוי", detail: show(v.text) }))]);
     explain();
-    const n = data.guesses.length;
     if (n) {
       el("marks").innerHTML = data.guesses.map(g => g.clues.map(c => rect(c.bbox, "", 5)).join("") + value(g)).join("");
       pops(data.guesses);
       hero("leak", n, count(n, "פרט אחד אפשר לשחזר", "פרטים אפשר לשחזר"), n === 1 ? "למרות שהוסתר, לפי מה שנשאר גלוי בתמונה." : "למרות שהוסתרו, לפי מה שנשאר גלוי בתמונה.");
-      buttons(["להסתיר את הרמזים", repair, true], ["תמונה אחרת", pick]);
-    } else if (scan.masks.some(m => ATTACKED.includes(m.name))) {
-      hero("safe", 0, "לא נמצאה דליפה", "לא הצלחנו לשחזר ת״ז או שם מלא.");
-      buttons(["תמונה אחרת", pick, true], ["שמירת התמונה", save]);
+      buttons([left ? "להסתיר את הרמזים ואת מה שנשאר" : "להסתיר את הרמזים", repair, true], ["תמונה אחרת", pick]);
+    } else if (left) {
+      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), "מה שהוסתר לא שוחזר, אבל לא הכול הוסתר.");
+      buttons(["להסתיר גם אותם", repair, true], ["תמונה אחרת", pick]);
     } else {
-      hero("", "–", "אין כאן מה לתקוף עדיין", "כרגע המערכת תוקפת רק ת״ז ושם מלא, והם לא זוהו בתמונה הזאת.");
+      hero("safe", 0, "לא נמצאה דליפה", "ניסינו את כל הדרכים שאנחנו מכירים, ולא הצלחנו לשחזר אף פרט.");
       buttons(["תמונה אחרת", pick, true], ["שמירת התמונה", save]);
     }
   });
 }
-const value = g => `<text x="${g.mask[0] + g.mask[2] / 2}" y="${g.mask[1] + g.mask[3] / 2 + 7}">${esc(g.value)}</text>`;
+const value = g => {  // on the box itself, as large as fits in it
+  const size = Math.min(21, 1.7 * g.mask[2] / g.value.length);
+  return `<text x="${g.mask[0] + g.mask[2] / 2}" y="${g.mask[1] + g.mask[3] / 2 + size / 3}" style="font-size:${size}px">${esc(g.value)}</text>`;
+};
 function rows(guesses, fine) {
   const left = [...guesses];
   const list = scan.masks.map(m => {
@@ -286,7 +302,7 @@ function rows(guesses, fine) {
       const [g] = left.splice(i, 1);
       return { name: g.name, bbox: m.bbox, kind: "bad", status: "אפשר לשחזר", detail: `${show(g.value)} · מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}` };
     }
-    return ATTACKED.includes(m.name) ? { ...m, kind: "good", status: fine } : { ...m, status: "עוד לא נבדק" };
+    return NOT_ATTACKED.includes(m.name) ? { ...m, status: "עוד לא נבדק" } : { ...m, kind: "good", status: fine };
   });
   return list.sort((a, b) => (b.kind === "bad") - (a.kind === "bad"));
 }
@@ -298,13 +314,14 @@ function repair() {
     log(`תיקון ותקיפה חוזרת · ${data.hidden.length} הוסתרו · ${data.guesses.length} ניחושים`, data.seconds);
     explain(data.hidden);
     newest("repaired");
-    el("marks").innerHTML = data.hidden.map(h => rect(h.bbox, "new", 2)).join("");
+    el("marks").innerHTML = [...data.hidden, ...data.covered].map(h => rect(h.bbox, "new", 2)).join("");
     results(["רמזים שהוסתרו", data.hidden.map(h => ({ name: show(h.text), detail: esc(h.why), bbox: h.bbox, kind: "good", status: "הוסתר" }))],
-            ["פרטים שהוסתרו", rows(data.guesses, "כבר לא ניתן לשחזר")],
+            ["הסתרנו גם את מה שנשאר גלוי", data.covered.map(c => ({ ...c, detail: show(c.text), kind: "good", status: "הוסתר" }))],
+            ["פרטים שהוסתרו", rows(data.guesses, "לא ניתן לשחזור")],
             ["נשאר גלוי לנציג השירות", data.needed.map(n => ({ name: n.name, bbox: n.bbox, status: show(n.text) }))]);
     const n = data.guesses.length;
-    if (n) hero("leak", n, "עדיין יש דליפה", data.warnings[0]);
-    else hero("safe", 0, scan.guesses.length === 1 ? "הדליפה נסגרה" : "הדליפות נסגרו", "תקפנו שוב את התמונה המתוקנת, ולא הצלחנו לשחזר ת״ז או שם.");
+    if (n) hero("leak", n, "עדיין יש דליפה", data.warnings[0] || "לא מצאנו איך לסגור אותה בלי להסתיר משהו נחוץ.");
+    else hero("safe", 0, scan.guesses.length > 1 ? "הדליפות נסגרו" : scan.guesses.length ? "הדליפה נסגרה" : "הכול הוסתר", "תקפנו שוב את התמונה המתוקנת, ולא הצלחנו לשחזר אף פרט.");
     buttons(["שמירת התמונה", save, true], ["תמונה אחרת", pick]);
   });
 }
