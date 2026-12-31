@@ -73,6 +73,7 @@ class OcrRegion:
     bbox: BBox
     label_text: str | None
     label_bbox: BBox | None
+    words: tuple[Word, ...] = ()  # the words of the value in reading order; empty if it was read again
 
 
 def clean(text: str) -> str:
@@ -233,13 +234,13 @@ def read_regions(image_path: str | Path) -> list[OcrRegion]:
                 label_words, value_words, label = row[:n], row[n:], reread
 
         value_box = text_band(value_words)
-        text, conf = row_text(value_words), mean_conf(value_words)
+        text, conf, words = row_text(value_words), mean_conf(value_words), tuple(value_words)
         latin_value = not HEBREW_LETTER.search(text) or MIXED_WORD.search(text)
         if latin_value or conf < LOW_CONFIDENCE:
             # Latin (written left to right) or unsure: read again with the English model.
             latin, latin_conf = read_again(image, value_box, "eng")
             if latin and (latin_value or latin_conf > conf):  # an empty re-read keeps the layout text
-                text = latin
+                text, words = latin, ()
         regions.append(OcrRegion(text=text, bbox=value_box, label_text=label or None,
-                                 label_bbox=text_band(label_words) if label_words else None))
+                                 label_bbox=text_band(label_words) if label_words else None, words=words))
     return regions

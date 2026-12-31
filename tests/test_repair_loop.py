@@ -134,6 +134,14 @@ def test_a_phone_link_is_hidden_and_the_phone_cannot_be_rebuilt_again():
     assert run_attack(result.view) == [] and [t.id for t in result.view.texts] == ["t2"]
 
 
+def test_only_the_address_part_of_a_status_is_hidden():
+    v = AttackerView("a.png", (text("t1", "ממתינה לאיסוף", 100, label="סטטוס", field_type="order_status"),
+                               text("t2", "בהרצל 25, באר שבע", 150)), (mask("m1", "address", 300, label="כתובת"),))
+    result = repair(v, SCENARIO)
+    assert [(h.region_id, h.route) for h in result.hidden] == [("t2", "address")]
+    assert run_attack(result.view) == [] and [t.id for t in result.view.texts] == ["t1"]
+
+
 def test_every_route_has_a_sentence():
     from sharesafe.attack.engine import ROUTES
     assert all(explanation_for(r.name).startswith("הוסתר כי") for r in ROUTES)

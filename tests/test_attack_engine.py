@@ -55,7 +55,7 @@ def test_routes_run_in_the_fixed_order():
     from sharesafe.attack.engine import ROUTES
     from sharesafe.contracts import ROUTE_ORDER
     names = tuple(route.name for route in ROUTES)
-    assert names == ("id_check_digit", "full_name", "phone_link")
+    assert names == ("id_check_digit", "full_name", "phone_link", "address")
     assert names == ROUTE_ORDER[:len(names)]
 
 

@@ -26,6 +26,7 @@ from sharesafe.config import SCENARIOS, UNIFORM_MASK_WIDTH_PX
 from sharesafe.contracts import (
     AttackerView, BBox, MaskRegion, Scenario, TextRegion, boxes_overlap, uniform_mask_bbox)
 from sharesafe.masking.field_inference import infer_field_type
+from sharesafe.masking.split import split_details
 from sharesafe.ocr.tesseract import OcrRegion, read_regions
 
 MASK_COLOR = (0, 0, 0)
@@ -137,7 +138,7 @@ def baseline_mask(image_path: str | Path, out_path: str | Path, scenario: Scenar
     from PIL import Image, ImageDraw
     if isinstance(scenario, str):
         scenario = SCENARIOS[scenario]
-    regions = read_regions(image_path)
+    regions = split_details(read_regions(image_path))
     warnings: list[str] = []
     masks = [MaskDecision(region, field_type, reason, mask_box(region, width, warnings))
              for region, field_type, reason in decide(regions, scenario, detect)]
