@@ -154,7 +154,9 @@ def test_when_the_first_name_is_protected_the_greeting_is_not_kept_on_a_tie():
     v = AttackerView("p.png", (text("t1", "שלום דנה", 100), text("t2", "@dana.cohen84", 150)),
                      (mask("m1", "full_name", 300, label="שם מלא"),))
     assert [h.region_id for h in repair(v, SCENARIO).hidden] == ["t2"]               # greeting kept
-    assert [h.region_id for h in repair(v, protects_first_name).hidden] == ["t1"]    # first in order
+    # The greeting goes first; then the username alone still gives the name (first.last), so it goes too.
+    result = repair(v, protects_first_name)
+    assert [h.region_id for h in result.hidden] == ["t1", "t2"] and run_attack(result.view) == []
 
 
 @pytest.mark.parametrize("call", [lambda: explanation_for("id_check_digit"), conflict_explanation])
