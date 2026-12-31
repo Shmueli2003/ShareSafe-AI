@@ -46,7 +46,7 @@ def template_values(order: FakeOrder) -> dict[str, str]:
         "order_status": order.order_status, "full_name": order.full_name,
         "national_id": order.national_id, "customer_number": order.customer_number,
         "phone": order.phone, "email": order.email, "address": order.address,
-        "link": order.link, "link_title": order.link_title, "status_detail": order.status_detail,
+        "link": order.link, "link_label": order.link_label, "link_title": order.link_title, "status_detail": order.status_detail,
     }
 
 

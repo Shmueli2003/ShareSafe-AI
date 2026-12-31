@@ -5,8 +5,9 @@
 <!--
   Delivery update (task #17): the message a shop sends when a parcel is on its
   way. No ID and no customer number, as in most real messages; the details that
-  can leak here are written a second time in the message itself: the phone in a
-  WhatsApp link, the address in the delivery status.
+  can leak here are written a second time in the message itself: the phone in the
+  line about the SMS, the address in the delivery status. The last row (field type
+  "link") is a tracking link, that SMS line, or the shop's WhatsApp link.
   Same contract as the order confirmations: every value is a span with
   data-field="<field type>", its label a span with data-label-for="<same type>";
   the colon after a label is drawn by CSS. The status row holds two fields: the
@@ -53,7 +54,7 @@
     <span><span class="v" data-field="username" dir="ltr">${username}</span></span></div>
 
   <h2>${link_title}</h2>
-  <div class="row"><span><span class="l" data-label-for="link">קישור</span></span>
+  <div class="row"><span><span class="l" data-label-for="link">${link_label}</span></span>
     <span><span class="v" data-field="link" dir="ltr">${link}</span></span></div>
 
   <div class="footer">זו הודעה אוטומטית מחנות הדוגמה. אין להשיב להודעה זו.</div>

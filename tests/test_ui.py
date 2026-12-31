@@ -208,7 +208,8 @@ def test_a_forgotten_detail_is_hidden_even_when_nothing_can_be_rebuilt(tmp_path)
     assert [v["name"] for v in c.repair(upload_id)["covered"]] == ["טלפון"]
 
 
-@pytest.mark.parametrize("text,expected", [("wa.me/972527654321", "קישור"), ("להרצל 25, באר שבע", "שורה בהודעה")])
+@pytest.mark.parametrize("text,expected", [
+    ("wa.me/972527654321", "קישור"), ("+972-52-7654321", "מספר בהודעה"), ("להרצל 25, באר שבע", "שורה בהודעה")])
 def test_a_clue_without_a_label_is_called_by_its_kind(tmp_path, text, expected):
     view = AttackerView("x", (region("t", text, 100, w=200),), ())
     _, result = attacked(checker(tmp_path, view=view, found=[drawn("m1", 300)]))

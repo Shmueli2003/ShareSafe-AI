@@ -81,6 +81,7 @@ class FakeOrder:
     order_status: str
     # Shown only on the delivery update (task #17); without a clue they reveal nothing.
     link: str = "example.com/track"
+    link_label: str = "קישור"
     link_title: str = "מעקב אחרי המשלוח"
     status_detail: str = "תוך 3 ימי עסקים"
 

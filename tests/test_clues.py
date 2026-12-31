@@ -257,12 +257,14 @@ def test_no_full_name_guess_on_clean_or_id_images(rendered):
 
 # --- the delivery update (task #17): phone and address clues -------------------
 
-def test_phone_clue_link_holds_the_customers_own_number():
+def test_phone_clue_the_sms_line_holds_the_customers_own_number():
     from sharesafe.attack.routes.phone_link import phones_in
     for seed in SEEDS:
         order = fake_order(seed)
         planted, clues, kind = plant(order, "phone_clue", seed)
-        assert planted.link.startswith("wa.me/972") and phones_in(planted.link) == [order.phone]
+        # As automatic messages write it: the international form, not a link.
+        assert planted.link.startswith("+972-") and phones_in(planted.link) == [order.phone]
+        assert planted.link_label == "עדכון ב-SMS"
         assert kind == "real_clue"
         assert [(c.field_type, c.target_type, c.route, c.is_real) for c in clues] == [
             ("link", "phone", "phone_link", True)]
@@ -274,6 +276,7 @@ def test_phone_control_is_the_shops_number():
         order = fake_order(seed)
         planted, clues, kind = plant(order, "phone_control", seed)
         [phone] = phones_in(planted.link)
+        assert planted.link.startswith("wa.me/972") and planted.link_title == "שירות הלקוחות בוואטסאפ"
         assert phone != order.phone and kind == "control" and [c.is_real for c in clues] == [False]
 
 
@@ -309,7 +312,7 @@ def test_a_clean_order_has_no_phone_or_address_outside_its_row():
 def test_the_delivery_demo_leaks_the_name_the_phone_and_the_address():
     planted, clues, kind = plant(fake_order(0), "delivery_demo", 0)
     assert (planted.full_name, planted.username) == ("דנה כהן", "@dana.cohen84")
-    assert (planted.phone, planted.link) == ("052-7654321", "wa.me/972527654321")
+    assert (planted.phone, planted.link) == ("052-7654321", "+972-52-7654321")
     assert (planted.address, planted.status_detail) == ("הרצל 25, באר שבע", "להרצל 25, באר שבע")
     assert kind == "real_clue" and all(c.is_real for c in clues)
     assert {c.target_type for c in clues} == {"full_name", "phone", "address"}

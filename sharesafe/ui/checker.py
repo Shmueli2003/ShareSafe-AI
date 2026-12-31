@@ -263,4 +263,6 @@ def source(text: TextRegion, route: str) -> str:
         return label
     if route == "full_name" and first_name_from_greeting(text.text):
         return "ברכה"
+    if route == "phone_link" and "/" not in text.text:
+        return "מספר בהודעה"  # the number itself, not a link
     return KINDS[route]

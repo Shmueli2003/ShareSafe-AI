@@ -20,9 +20,9 @@ prototype card:
                 481516235 and is wrong.
 
 On the delivery update (templates/delivery_update.html), which has no ID:
-- "phone_clue":    real clue for route (c): the updates go to the customer's own
-                   WhatsApp, and the link contains the hidden phone.
-- "phone_control": control case: the link is the shop's service number.
+- "phone_clue":    real clue for route (c): the message says to which number an SMS
+                   was sent, in the international form; it is the hidden phone.
+- "phone_control": control case: a WhatsApp link to the shop's service number.
 - "address_clue":  real clue for route (d): the status says where the courier is
                    going, which is the hidden address.
 - "address_control": control case: the status names a pick-up point.
@@ -73,6 +73,11 @@ def whatsapp_link(phone: str) -> str:
     return "wa.me/972" + phone.replace("-", "")[1:]
 
 
+def sms_line(order: FakeOrder) -> dict[str, str]:
+    """The line of an automatic message that repeats the customer's own number: "+972-52-7654321"."""
+    return {"link": f"+972-{order.phone[1:]}", "link_label": "עדכון ב-SMS", "link_title": "עדכונים על המשלוח"}
+
+
 def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[PlantedClue, ...], str]:
     """Return (order with the clue, its clues, kind) for one variant."""
     if variant == "clean":
@@ -104,7 +109,7 @@ def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[P
         return replace(order, username=username), _clues(NAME_CLUES, False), "control"
 
     if variant == "phone_clue":
-        return replace(order, link=whatsapp_link(order.phone), link_title="העדכונים נשלחים לוואטסאפ שלך"), \
+        return replace(order, **sms_line(order)), \
             _clues([PHONE_CLUE], True), "real_clue"
 
     if variant == "phone_control":
@@ -130,9 +135,8 @@ def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[P
     if variant == "delivery_demo":
         demo = replace(order, first_name="דנה", first_name_en="dana", surname="כהן", surname_en="cohen",
                        username="@dana.cohen84", phone="052-7654321", address="הרצל 25, באר שבע",
-                       link=whatsapp_link("052-7654321"), link_title="העדכונים נשלחים לוואטסאפ שלך",
                        order_status="השליח בדרך", status_detail="להרצל 25, באר שבע")
-        return demo, _clues([*NAME_CLUES, PHONE_CLUE, ADDRESS_CLUE], True), "real_clue"
+        return replace(demo, **sms_line(demo)), _clues([*NAME_CLUES, PHONE_CLUE, ADDRESS_CLUE], True), "real_clue"
 
     if variant == "demo":
         demo = replace(order, first_name="דנה", first_name_en="dana", surname="כהן", surname_en="cohen",
