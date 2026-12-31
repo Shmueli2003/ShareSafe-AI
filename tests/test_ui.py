@@ -73,7 +73,7 @@ def test_every_guess_can_be_explained(tmp_path):
     _, result = attacked(checker(tmp_path))
     how = {g["target"]: g["how"] for g in result["guesses"]}
     assert how["national_id"] == {"prefix": "12345678", "tried": 10, "valid": ["2"]}
-    assert how["full_name"] == {"first_name": "דנה", "latin": "cohen", "surname": "כהן"}
+    assert how["full_name"] == {"greeting": True, "first_name": "דנה", "latin": "cohen", "surname": "כהן"}
 
 
 def test_the_repair_hides_the_clues_and_a_new_attack_finds_nothing(tmp_path):
@@ -84,6 +84,15 @@ def test_the_repair_hides_the_clues_and_a_new_attack_finds_nothing(tmp_path):
     assert all(h["why"].startswith("הוסתר כי") for h in result["hidden"])
     assert result["guesses"] == []
     assert [n["name"] for n in result["needed"]] == ["מספר הזמנה", "תאריך", "סטטוס הזמנה"]
+
+
+def test_a_name_from_the_username_alone_is_explained_and_hidden(tmp_path):
+    view = AttackerView("x", (region("u", "@dana.cohen84", 420, "שם משתמש", "username"), region("l", "שם:", 300)), ())
+    c = checker(tmp_path, view=view, found=[drawn("m1", 300)])
+    upload_id, result = attacked(c)
+    [guess] = result["guesses"]
+    assert (guess["value"], guess["how"]) == ("דנה כהן", {"greeting": False, "first_name": "דנה", "latin": "cohen", "surname": "כהן"})
+    assert [h["text"] for h in c.repair(upload_id)["hidden"]] == ["@dana.cohen84"]
 
 
 def test_there_is_no_repair_before_an_attack(tmp_path):
@@ -198,6 +207,20 @@ def test_a_name_the_model_found_in_a_sentence_is_marked_as_its_find(tmp_path):
     c._detect = lambda text: [Detection("full_name", 0, len(text))] if text == "לדנה כהן" else []
     _, result = attacked(c)
     assert [(v["name"], v["model"]) for v in result["visible"]] == [("שם מלא", True), ("טלפון", False)]
+
+
+def test_a_detail_visible_in_its_own_row_is_not_a_guess(tmp_path):
+    # What an existing tool left: the name and the address in their rows, the username, and boxes nobody can name.
+    view = AttackerView("x", (region("n", "דנה כהן", 300, "שם מלא", "full_name"), region("u", "@dana.cohen84", 140),
+                              region("a", "ויצמן 12, נתניה", 420, "כתובת", "address")), ())
+    c = checker(tmp_path, view=view, found=[drawn("m1", 200), drawn("m2", 240)])
+    upload_id, result = attacked(c)
+    assert result["guesses"] == []
+    assert [(v["name"], v["text"]) for v in result["visible"]] == [("שם מלא", "דנה כהן"), ("כתובת", "ויצמן 12, נתניה")]
+    repaired = c.repair(upload_id)
+    # Once the name is hidden the username still gives it away: the attack finds it, and it goes too.
+    assert [h["text"] for h in repaired["hidden"]] == ["@dana.cohen84"]
+    assert [v["name"] for v in repaired["covered"]] == ["שם מלא", "כתובת"] and repaired["guesses"] == []
 
 
 def test_a_forgotten_detail_is_hidden_even_when_nothing_can_be_rebuilt(tmp_path):

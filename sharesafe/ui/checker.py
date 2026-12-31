@@ -134,7 +134,11 @@ class Checker:
         if upload.view is None:
             upload.view = first_reading(self._read(upload.folder / "masked.png", list(upload.masks)))
         view = upload.view
-        guesses = leaks(run_attack(view), view)
+        # A detail that is visible in its own row is not under a box nobody can name: no guess for it there.
+        in_a_row = {t.field_type for t in view.texts} & self.scenario.protected
+        named = {m.id for m in view.masks if m.field_type}
+        guesses = leaks((g for g in run_attack(view)
+                         if g.target_mask_id in named or g.target_type not in in_a_row), view)
         if upload.found:
             # A text that already serves a guess is a clue; the repair deals with it.
             clues = {c for g in guesses for c in g.clue_ids}
@@ -246,10 +250,13 @@ def how(guess: Guess, clues: list[str]) -> dict:
                 "valid": [d for d in digits if is_valid_israeli_id(prefix + d)]}
     if guess.route != "full_name":
         return {}  # the hidden value is simply written in the clue
-    first_name = next(name for t in clues if (name := first_name_from_greeting(t)))
+    first_name = next((name for t in clues if (name := first_name_from_greeting(t))), None)
+    greeting = first_name is not None
+    if not greeting:  # both parts came from the username
+        first_name = guess.value.split()[0]
     # The same choice as the route: the last part of the username that is a known surname.
     latin, surname = next((w, s) for t in clues for w in reversed(name_tokens(t)) if (s := most_common_spelling(w)))
-    return {"first_name": first_name, "latin": latin, "surname": surname}
+    return {"greeting": greeting, "first_name": first_name, "latin": latin, "surname": surname}
 
 
 # What to call a clue that has no label, by the route that used it.

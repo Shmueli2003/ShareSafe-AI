@@ -31,3 +31,13 @@ SURNAME_SPELLINGS: dict[str, tuple[str, ...]] = {
     "ohayon": ("אוחיון",),
     "katz": ("כץ",),
 }
+
+# First names in usernames, Latin -> the usual Hebrew spelling. The same kind of
+# MOCK as above: common names, written by hand.
+FIRST_NAME_SPELLINGS: dict[str, str] = {
+    "dana": "דנה", "noa": "נועה", "michal": "מיכל", "yael": "יעל", "tamar": "תמר", "shira": "שירה",
+    "maya": "מאיה", "rotem": "רותם", "ori": "אורי", "yossi": "יוסי", "daniel": "דניאל", "itay": "איתי",
+    "omer": "עומר", "ron": "רון", "noam": "נועם", "ido": "עידו", "sarah": "שרה", "rachel": "רחל",
+    "moshe": "משה", "david": "דוד", "yosef": "יוסף", "avi": "אבי", "gal": "גל", "tal": "טל",
+    "lior": "ליאור", "eyal": "אייל", "adi": "עדי", "hila": "הילה", "ronit": "רונית", "amit": "עמית",
+}

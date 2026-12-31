@@ -196,7 +196,7 @@ const HOW = {
   "תעודת זהות": g => `${show(g.how.prefix)} הוא מספר של 8 ספרות, ולכן הוא יכול להיות תחילת תעודת זהות. הספרה התשיעית היא <b>ספרת ביקורת</b>, שמחושבת מ-8 האחרות. מתוך ${g.how.tried} אפשרויות רק אחת תקינה: ${show(g.how.valid.join(", "))}.`,
   "טלפון": g => `המספר המוסתר כתוב גם כאן, עם קידומת בינלאומית: ${show(g.clues[0].text)}. מחליפים את <b>972</b> ב-0 ומקבלים ${show(g.value)}.`,
   "כתובת": g => `השורה ״${esc(g.clues[0].text)}״ מכילה רחוב, מספר ועיר. הרחוב והעיר מופיעים ב<b>רשימת הרחובות הרשמית</b>, ולכן זו כתובת.`,
-  "שם מלא": g => `הברכה נותנת את השם הפרטי, ${esc(g.how.first_name)}. שם המשתמש מכיל את ${show(g.how.latin)}, ולפי <b>טבלת תעתיק</b> זה ${esc(g.how.surname)}.`,
+  "שם מלא": g => `${g.how.greeting ? "הברכה נותנת" : "שם המשתמש נותן"} את השם הפרטי, ${esc(g.how.first_name)}. ${g.how.greeting ? "שם המשתמש" : "הוא גם"} מכיל את ${show(g.how.latin)}, ולפי <b>טבלת תעתיק</b> זה ${esc(g.how.surname)}.`,
 };
 function explain(hidden) {
   const guesses = scan.guesses;
@@ -260,9 +260,9 @@ async function open(file) {
     newest("masked");
     if (data.found) {
       el("marks").innerHTML = data.masks.map(m => rect(m.bbox, "new", 3)).join("");
-      hero("", data.masks.length, count(data.masks.length, "זוהתה הסתרה אחת", "הסתרות זוהו"), "מישהו כבר הסתיר כאן פרטים. האם זה מספיק?");
+      hero("", data.masks.length, count(data.masks.length, "זוהתה הסתרה אחת", "הסתרות זוהו"), "מישהו או כלי כבר הסתיר כאן פרטים. האם זה מספיק?");
     } else hero("", data.masks.length, count(data.masks.length, "פרט אישי אחד הוסתר", "פרטים אישיים הוסתרו"), "האם אפשר לגלות אותם ממה שנשאר גלוי?");
-    results([data.found ? "מה שהוסתר" : "פרטים שזוהו", data.masks.map(m => ({ ...m, status: "הוסתר" }))]);
+    results([data.found ? "מה שהוסתר" : "פרטים שזוהו", together(data.masks.map(m => ({ ...m, status: "הוסתר" })))]);
     buttons(["תקיפה ראשונית", attack, true], ["תמונה אחרת", pick]);
   });
 }
@@ -286,7 +286,7 @@ function attack() {
     } else if (left) {
       el("marks").innerHTML = data.visible.map(v => rect(v.bbox, "", 5)).join("");
       const again = data.visible.some(v => scan.masks.some(m => m.name === v.name));
-      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), again ? "הוא הוסתר בשורה שלו, אבל כתוב שוב במקום אחר." : "אין ניחוש למה שהוסתר, אבל לא הכול הוסתר.");
+      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), again ? "הוא הוסתר בשורה שלו, אבל כתוב שוב במקום אחר." : "מישהו או כלי הסתיר חלק מהפרטים, אבל לא את כולם.");
       buttons([left === 1 ? "להסתיר גם אותו" : "להסתיר גם אותם", repair, true], ["תמונה אחרת", pick]);
     } else {
       hero("safe", 0, "לא נמצאה דליפה", "ניסינו את כל הדרכים שאנחנו מכירים, ולא היה אף ניחוש.");
@@ -298,6 +298,11 @@ const value = g => {  // on the box itself, as large as fits in it
   const size = Math.min(21, 1.7 * g.mask[2] / g.value.length);
   return `<text x="${g.mask[0] + g.mask[2] / 2}" y="${g.mask[1] + g.mask[3] / 2 + size / 3}" style="font-size:${size}px">${esc(g.value)}</text>`;
 };
+/* A tool that masks word by word leaves many boxes nobody can name: one row for all of them. */
+function together(list) {
+  const plain = list.filter(m => m.name === "פרט שהוסתר" && m.kind !== "bad");
+  return plain.length < 3 ? list : [...list.filter(m => !plain.includes(m)), { ...plain[0], name: `עוד ${plain.length} אזורים שהוסתרו` }];
+}
 function rows(guesses, fine, visible = []) {
   const left = [...guesses];
   const list = scan.masks.map(m => {
@@ -309,7 +314,7 @@ function rows(guesses, fine, visible = []) {
     if (visible.some(v => v.name === m.name)) return { ...m, kind: "bad", status: "כתוב גם במקום אחר" };
     return NOT_ATTACKED.includes(m.name) ? { ...m, status: "עוד לא נבדק" } : { ...m, kind: "good", status: fine };
   });
-  return list.sort((a, b) => (b.kind === "bad") - (a.kind === "bad"));
+  return together(list).sort((a, b) => (b.kind === "bad") - (a.kind === "bad"));
 }
 
 /* ---- 3. hide the clues and attack the repaired image ---- */
