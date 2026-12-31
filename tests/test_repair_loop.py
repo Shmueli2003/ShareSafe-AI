@@ -125,6 +125,20 @@ def test_a_guess_only_a_needed_field_could_defeat_is_warned_about_not_hidden():
     assert [(c.guess.clue_ids, c.explanation) for c in result.conflicts] == [(("t1",), CONFLICT_EXPLANATION)]
 
 
+def test_a_phone_link_is_hidden_and_the_phone_cannot_be_rebuilt_again():
+    v = AttackerView("p.png", (text("t1", "wa.me/972527654321", 100), text("t2", "718204", 150, label="מספר הזמנה",
+                                                                          field_type="order_number")),
+                     (mask("m1", "phone", 300, label="טלפון"),))
+    result = repair(v, SCENARIO)
+    assert [(h.region_id, h.route) for h in result.hidden] == [("t1", "phone_link")]
+    assert run_attack(result.view) == [] and [t.id for t in result.view.texts] == ["t2"]
+
+
+def test_every_route_has_a_sentence():
+    from sharesafe.attack.engine import ROUTES
+    assert all(explanation_for(r.name).startswith("הוסתר כי") for r in ROUTES)
+
+
 def test_when_the_first_name_is_protected_the_greeting_is_not_kept_on_a_tie():
     # e.g. a public post that protects the first name too (semester B): no reason to keep the greeting
     protects_first_name = Scenario(name="first_name_protected",

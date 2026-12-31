@@ -11,10 +11,11 @@ from collections.abc import Sequence
 
 from sharesafe.attack.routes.full_name import FullNameRoute
 from sharesafe.attack.routes.id_check_digit import IdCheckDigitRoute
+from sharesafe.attack.routes.phone_link import PhoneLinkRoute
 from sharesafe.contracts import AttackerView, Guess, Route
 
-# (c) phone_link: task #16; (d) address: task #19.
-ROUTES: tuple[Route, ...] = (IdCheckDigitRoute(), FullNameRoute())
+# (d) address: task #19.
+ROUTES: tuple[Route, ...] = (IdCheckDigitRoute(), FullNameRoute(), PhoneLinkRoute())
 
 
 def run_attack(view: AttackerView, routes: Sequence[Route] = ROUTES) -> list[Guess]:

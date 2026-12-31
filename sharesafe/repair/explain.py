@@ -13,6 +13,7 @@ from sharesafe import config
 EXPLANATIONS = {
     "id_check_digit": "הוסתר כי מהמספר הזה אפשר להשלים את מספר הזהות המוסתר בעזרת ספרת הביקורת.",
     "full_name": "הוסתר כי בעזרתו אפשר להרכיב את השם המלא המוסתר.",
+    "phone_link": "הוסתר כי מספר הטלפון המוסתר כתוב גם בתוך הקישור הזה.",
 }
 
 # Why a guess was NOT defeated: the only way would be to hide a needed field.
