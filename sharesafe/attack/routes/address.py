@@ -5,6 +5,9 @@ The address row is hidden, but a delivery line still says "השליח בדרך �
 street before it and a real city after it is an address. The names come from the
 official Israeli list (data/, public knowledge; see data/README.md).
 
+In thin fonts OCR reads ב as כ ("תל אכיב"). A name that is not in the list, but is
+in it once the two letters are treated as one, gets the official spelling.
+
 The route cannot know whose address it is. A pick-up point is written the same
 way, and then the guess is simply wrong (a control case).
 """
@@ -22,8 +25,8 @@ DATA = Path(__file__).parent / "data"
 MAX_WORDS = 4  # the longest street or city name we look for
 
 HOUSE_NUMBER = re.compile(r"[0-9]{1,3}[א-ת]?,?")   # "25", "25,", "25א"
-STREET_WORD = re.compile(r"[בלמ]?(רחוב|רח)['׳]?")   # "רחוב", "לרח'": says a street follows, not part of its name
-JOINED = "בלמ"                                       # letters written joined to the street: "להרצל"
+STREET_WORD = re.compile(r"[בלמכ]?(רחוב|רח)['׳]?")   # "רחוב", "לרח'": says a street follows, not part of its name
+JOINED = "בלמכ"                                      # letters written joined to the street: "להרצל" (כ: a misread ב)
 
 
 @dataclass(frozen=True)
@@ -39,25 +42,38 @@ def plain(name: str) -> str:
     return " ".join("שד" if w == "שדרות" else w for w in words)
 
 
+def misread(name: str) -> str:
+    """The compared form with ב and כ as one letter."""
+    return plain(name).replace("ב", "כ")
+
+
 @lru_cache(maxsize=None)
-def names(kind: str) -> frozenset[str]:
-    """The official names of all the "streets" or all the "cities", in the compared form."""
-    return frozenset(plain(line) for line in (DATA / f"{kind}.txt").read_text(encoding="utf-8").splitlines())
+def official(kind: str) -> tuple[frozenset[str], dict[str, str]]:
+    """The official "streets" or "cities": (compared forms, misread form -> official name)."""
+    lines = (DATA / f"{kind}.txt").read_text(encoding="utf-8").splitlines()
+    if kind == "cities":
+        lines.append("תל אביב")  # the official name is "תל אביב - יפו"; people also write only its first part
+    by_misread: dict[str, str] = {}
+    for line in lines:
+        by_misread.setdefault(misread(line), re.sub(r"\s*-\s*", "-", line))
+    return frozenset(plain(line) for line in lines), by_misread
 
 
-def is_city(name: str) -> bool:
-    # The official name is "תל אביב - יפו"; people also write only its first part.
-    return plain(name) in names("cities") or plain(name) == "תל אביב"
+def known(kind: str, name: str) -> str | None:
+    """The name as it was written if it is in the list; the official name if OCR misread it; else None."""
+    exact, by_misread = official(kind)
+    return name if plain(name) in exact else by_misread.get(misread(name))
 
 
 def street_before(words: list[str]) -> tuple[int, str] | None:
     """(number of words, street) for the longest street name that ends the list of words."""
     for n in range(min(MAX_WORDS, len(words)), 0, -1):
         name = " ".join(words[-n:])
-        if plain(name) in names("streets"):
-            return n, name
-        if name[0] in JOINED and plain(name[1:]) in names("streets"):  # "להרצל" -> "הרצל"
-            return n, name[1:]
+        street = known("streets", name)
+        if not street and name[0] in JOINED:  # "להרצל" -> "הרצל"
+            street = known("streets", name[1:])
+        if street:
+            return n, street
     return None
 
 
@@ -65,8 +81,8 @@ def city_after(words: list[str]) -> tuple[int, str] | None:
     """(number of words, city) for the longest city name that starts the list of words."""
     for n in range(min(MAX_WORDS, len(words)), 0, -1):
         name = " ".join(words[:n]).strip(" .,;:!")
-        if name and is_city(name):
-            return n, name
+        if name and (city := known("cities", name)):
+            return n, city
     return None
 
 

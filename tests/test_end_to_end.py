@@ -66,6 +66,16 @@ def test_canonical_order_two_reconstructions_before_and_none_after():
     assert r.clue_targets_found is True
 
 
+def test_a_clue_the_first_masking_already_hid_is_not_a_missed_clue():
+    # Our recognizers also find a phone inside a WhatsApp link, so the link is hidden from the start.
+    data = canonical()
+    x, y, w, h = field(data, "f3")["bbox"]  # here: the customer number, under a mask of its own
+    data["versions"][0]["masks"].append({"field_id": "f3", "bbox": [x + w - 300, y, 300, h], "style": "opaque"})
+    r = evaluate(data)
+    assert r.correct_before == 1  # only the full name
+    assert r.clue_targets_found is True
+
+
 def test_baseline_masking_left_no_protected_field_visible():
     assert evaluate(canonical()).not_masked == 0
 

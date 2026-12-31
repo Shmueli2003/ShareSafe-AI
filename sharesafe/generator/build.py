@@ -29,6 +29,8 @@ TEMPLATE = "order_confirmation"
 # Layouts of the same order confirmation (task #17): B and C change the order of
 # the blocks, the label wordings, the fonts and the geometry; the fields stay the same.
 LAYOUTS = {"a": TEMPLATE, "b": "order_confirmation_b", "c": "order_confirmation_c"}
+# Another document (task #17): a delivery update, with no ID and no customer number.
+DELIVERY = "delivery_update"
 SCENARIO = "customer_service"
 MASK_COLOR = (0, 0, 0)
 
@@ -44,6 +46,7 @@ def template_values(order: FakeOrder) -> dict[str, str]:
         "order_status": order.order_status, "full_name": order.full_name,
         "national_id": order.national_id, "customer_number": order.customer_number,
         "phone": order.phone, "email": order.email, "address": order.address,
+        "link": order.link, "link_title": order.link_title, "status_detail": order.status_detail,
     }
 
 
@@ -97,9 +100,11 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = 
     the given layout (see LAYOUTS); write its PNGs and label file; return the label dict."""
     out_dir.mkdir(parents=True, exist_ok=True)
     name = f"order_{seed:04d}" if variant == "clean" else f"order_{seed:04d}_{variant}"
-    if template not in LAYOUTS.values():
-        raise ValueError(f"unknown layout {template!r}; known: {sorted(LAYOUTS.values())}")
-    if template != TEMPLATE:
+    if template not in (*LAYOUTS.values(), DELIVERY):
+        raise ValueError(f"unknown layout {template!r}; known: {sorted([*LAYOUTS.values(), DELIVERY])}")
+    if template == DELIVERY:
+        name += "_delivery"
+    elif template != TEMPLATE:
         name += "_" + next(k for k, v in LAYOUTS.items() if v == template)
     original = out_dir / f"{name}.png"
     scenario = SCENARIOS[SCENARIO]
@@ -109,6 +114,9 @@ def generate_order(seed: int, out_dir: Path, renderer: Renderer, variant: str = 
     order, clues, kind = plant(fake_order(seed), variant, seed)
     fields = renderer.render(fill_template(template, template_values(order)), original)
     field_ids = {f.type: f"f{i + 1}" for i, f in enumerate(fields)}  # one field per type in this template
+    missing = {t for c in clues for t in (c.field_type, c.target_type)} - set(field_ids)
+    if missing:
+        raise ValueError(f"{template} has no {sorted(missing)}, which the variant {variant!r} needs")
     with Image.open(original) as img:
         image_size = list(img.size)  # [w, h]
 
@@ -196,3 +204,16 @@ def generate_layout_set(out_dir: Path, template: str, first_seed: int) -> list[d
     with Renderer() as renderer:
         return [generate_order(seed, out_dir, renderer, variant, template)
                 for seed, variant in layout_set(first_seed)]
+
+
+# The delivery updates (task #17): every type of clue this document can hold.
+def delivery_set(first_seed: int) -> list[tuple[int, str]]:
+    kinds = (["name_clue"] * 5 + ["phone_clue"] * 5 + ["address_clue"] * 5 + ["delivery_demo"]
+             + ["name_control"] * 2 + ["phone_control"] * 3 + ["address_control"] * 3 + ["clean"] * 5)
+    return [(first_seed + i, kind) for i, kind in enumerate(kinds)]
+
+
+def generate_delivery_set(out_dir: Path, first_seed: int) -> list[dict]:
+    with Renderer() as renderer:
+        return [generate_order(seed, out_dir, renderer, variant, DELIVERY)
+                for seed, variant in delivery_set(first_seed)]

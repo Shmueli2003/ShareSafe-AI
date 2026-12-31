@@ -253,3 +253,63 @@ def test_no_full_name_guess_on_clean_or_id_images(rendered):
     for variant in ("clean", "id_clue", "id_control", "demo_control"):
         for lab in labels[variant]:
             assert first_guess(out, lab, "full_name")[0] is None
+
+
+# --- the delivery update (task #17): phone and address clues -------------------
+
+def test_phone_clue_link_holds_the_customers_own_number():
+    from sharesafe.attack.routes.phone_link import phones_in
+    for seed in SEEDS:
+        order = fake_order(seed)
+        planted, clues, kind = plant(order, "phone_clue", seed)
+        assert planted.link.startswith("wa.me/972") and phones_in(planted.link) == [order.phone]
+        assert kind == "real_clue"
+        assert [(c.field_type, c.target_type, c.route, c.is_real) for c in clues] == [
+            ("link", "phone", "phone_link", True)]
+
+
+def test_phone_control_is_the_shops_number():
+    from sharesafe.attack.routes.phone_link import phones_in
+    for seed in SEEDS:
+        order = fake_order(seed)
+        planted, clues, kind = plant(order, "phone_control", seed)
+        [phone] = phones_in(planted.link)
+        assert phone != order.phone and kind == "control" and [c.is_real for c in clues] == [False]
+
+
+def test_address_clue_status_holds_the_customers_own_address():
+    from sharesafe.attack.routes.address import addresses_in
+    for seed in SEEDS:
+        order = fake_order(seed)
+        planted, clues, kind = plant(order, "address_clue", seed)
+        assert [a.value for a in addresses_in(planted.status_detail)] == [order.address]
+        assert kind == "real_clue"
+        assert [(c.field_type, c.target_type, c.route, c.is_real) for c in clues] == [
+            ("free_text", "address", "address", True)]
+
+
+def test_address_control_is_a_pickup_point():
+    from sharesafe.attack.routes.address import addresses_in
+    for seed in SEEDS:
+        order = fake_order(seed)
+        planted, clues, kind = plant(order, "address_control", seed)
+        [found] = addresses_in(planted.status_detail)
+        assert found.value != order.address and kind == "control" and [c.is_real for c in clues] == [False]
+
+
+def test_a_clean_order_has_no_phone_or_address_outside_its_row():
+    from sharesafe.attack.routes.address import addresses_in
+    from sharesafe.attack.routes.phone_link import phones_in
+    for seed in SEEDS:
+        order = fake_order(seed)
+        for line in (order.link, order.status_detail, order.order_status):
+            assert not phones_in(line) and not addresses_in(line)
+
+
+def test_the_delivery_demo_leaks_the_name_the_phone_and_the_address():
+    planted, clues, kind = plant(fake_order(0), "delivery_demo", 0)
+    assert (planted.full_name, planted.username) == ("דנה כהן", "@dana.cohen84")
+    assert (planted.phone, planted.link) == ("052-7654321", "wa.me/972527654321")
+    assert (planted.address, planted.status_detail) == ("הרצל 25, באר שבע", "להרצל 25, באר שבע")
+    assert kind == "real_clue" and all(c.is_real for c in clues)
+    assert {c.target_type for c in clues} == {"full_name", "phone", "address"}

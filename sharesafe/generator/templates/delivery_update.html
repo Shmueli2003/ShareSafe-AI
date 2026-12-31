@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!--
+  Delivery update (task #17): the message a shop sends when a parcel is on its
+  way. No ID and no customer number, as in most real messages; the details that
+  can leak here are written a second time in the message itself: the phone in a
+  WhatsApp link, the address in the delivery status.
+  Same contract as the order confirmations: every value is a span with
+  data-field="<field type>", its label a span with data-label-for="<same type>";
+  the colon after a label is drawn by CSS. The status row holds two fields: the
+  status, and the free text after it (a place or a time).
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { width: 760px; background: #f3f0fa; font-family: "Segoe UI", Arial, sans-serif; color: #241c3a; padding: 24px; }
+  .card { background: #ffffff; border-radius: 16px; padding: 0 0 26px; overflow: hidden; }
+  .head { background: #ede7fb; padding: 20px 32px; }
+  .shop-name { font-size: 22px; font-weight: bold; color: #5b34b5; }
+  .body { padding: 22px 32px 0; }
+  .greeting { font-size: 24px; font-weight: bold; }
+  .intro { font-size: 17px; color: #5f5678; margin: 6px 0 18px; }
+  .row { display: grid; grid-template-columns: 160px 1fr; font-size: 18px; padding: 9px 0; border-bottom: 1px solid #ebe6f5; }
+  .l { color: #5f5678; }
+  .l::after { content: ":"; }
+  h2 { font-size: 17px; color: #5b34b5; margin: 22px 0 6px; }
+  .footer { margin-top: 20px; font-size: 14px; color: #8f87a5; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head"><div class="shop-name">חנות הדוגמה</div></div>
+  <div class="body">
+  <div class="greeting"><span class="v" data-field="greeting">${greeting}</span></div>
+  <div class="intro">יש עדכון על החבילה שלך.</div>
+
+  <div class="row"><span><span class="l" data-label-for="order_number">מספר הזמנה</span></span>
+    <span><span class="v" data-field="order_number" dir="ltr">${order_number}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="date">תאריך</span></span>
+    <span><span class="v" data-field="date" dir="ltr">${order_date}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="order_status">סטטוס</span></span>
+    <span><span class="v" data-field="order_status">${order_status}</span> <span class="v" data-field="free_text">${status_detail}</span></span></div>
+
+  <h2>פרטי המסירה</h2>
+  <div class="row"><span><span class="l" data-label-for="full_name">שם</span></span>
+    <span><span class="v" data-field="full_name">${full_name}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="phone">נייד</span></span>
+    <span><span class="v" data-field="phone" dir="ltr">${phone}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="address">כתובת</span></span>
+    <span><span class="v" data-field="address">${address}</span></span></div>
+  <div class="row"><span><span class="l" data-label-for="username">שם משתמש</span></span>
+    <span><span class="v" data-field="username" dir="ltr">${username}</span></span></div>
+
+  <h2>${link_title}</h2>
+  <div class="row"><span><span class="l" data-label-for="link">קישור</span></span>
+    <span><span class="v" data-field="link" dir="ltr">${link}</span></span></div>
+
+  <div class="footer">זו הודעה אוטומטית מחנות הדוגמה. אין להשיב להודעה זו.</div>
+  </div>
+</div>
+</body>
+</html>

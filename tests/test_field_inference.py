@@ -58,3 +58,8 @@ def test_every_mapped_type_is_a_contract_field_type():
     for labels in LABELS.values():
         for label in labels:
             assert infer_field_type(label) in FIELD_TYPES
+
+
+def test_a_label_that_ocr_misread_bet_as_kaf_is_still_known():
+    assert infer_field_type("כתוכת") == "address"
+    assert infer_field_type("מספר כתוב") is None

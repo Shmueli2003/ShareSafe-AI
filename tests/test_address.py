@@ -90,3 +90,16 @@ def test_the_route_fills_the_address_mask():
 def test_no_mask_or_no_address_gives_no_guess():
     assert ROUTE.run(view([text("t1", "הרצל 25, באר שבע")], [])) == []
     assert ROUTE.run(view([text("t1", "שלום דנה")], [mask("m1", "address")])) == []
+
+
+@pytest.mark.parametrize("line,expected", [
+    ("השליח כדרך להנכיאים 3, תל אכיכ-יפו", "הנביאים 3, תל אביב-יפו"),
+    ("ממתינה לאיסוף כרוטשילד 29, ירושלים", "רוטשילד 29, ירושלים"),
+    ("להרצל 25, כאר שכע", "הרצל 25, באר שבע"),
+])
+def test_ocr_reads_bet_as_kaf_and_the_official_list_corrects_it(line, expected):
+    assert values(line) == [expected]
+
+
+def test_a_street_that_really_has_a_kaf_keeps_it():
+    assert values("כפר גלעדי 4, כפר סבא") == ["כפר גלעדי 4, כפר סבא"]

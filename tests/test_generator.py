@@ -325,3 +325,54 @@ def test_unknown_layout_is_refused(tmp_path):
     from sharesafe.generator.build import generate_order
     with pytest.raises(ValueError, match="unknown layout"):
         generate_order(1, tmp_path, renderer=None, template="no_such_layout")
+
+
+# --- The delivery update (task #17) ---
+
+def test_delivery_set_has_every_type():
+    from sharesafe.generator.build import delivery_set
+    images = delivery_set(500)
+    assert [seed for seed, _ in images] == list(range(500, 500 + len(images)))
+    assert {kind for _, kind in images} == {"name_clue", "phone_clue", "address_clue", "delivery_demo",
+                                            "name_control", "phone_control", "address_control", "clean"}
+
+
+@pytest.fixture(scope="module")
+def deliveries(tmp_path_factory):
+    pytest.importorskip("playwright")
+    from sharesafe.generator.build import DELIVERY, generate_order
+    from sharesafe.generator.render import Renderer
+    out = tmp_path_factory.mktemp("deliveries")
+    try:
+        with Renderer() as r:
+            labels = {v: generate_order(seed, out, r, v, DELIVERY) for seed, v in enumerate(
+                ("delivery_demo", "phone_control", "address_control", "name_clue", "clean"), 1)}
+    except Exception as e:
+        if "Executable doesn't exist" in str(e):
+            pytest.skip("Chromium not installed: python -m playwright install chromium")
+        raise
+    return out, labels
+
+
+def test_a_delivery_update_follows_the_contract(deliveries):
+    from sharesafe.labels import load_label_file
+    from sharesafe.masking.field_inference import infer_field_type
+    out, labels = deliveries
+    for lab in labels.values():
+        lf = load_label_file(out / lab["image"].replace(".png", ".json"))
+        assert lf.template == "delivery_update"
+        assert "national_id" not in {f.type for f in lf.fields}
+        assert all(infer_field_type(f.label_text) in (f.type, None) for f in lf.fields)
+
+
+def test_the_attack_and_the_repair_on_a_delivery_update(deliveries):
+    # The evaluator's view (label file): what leaks, what is hidden, what stays.
+    from sharesafe.evaluation.end_to_end import evaluate, label_view
+    from sharesafe.labels import load_label_file
+    out, labels = deliveries
+    got = {v: evaluate(load_label_file(out / lab["image"].replace(".png", ".json")), label_view)
+           for v, lab in labels.items()}
+    assert {v: (r.correct_before, r.correct_after, r.hidden, r.unnecessary) for v, r in got.items()} == {
+        "delivery_demo": (3, 0, 3, 0), "phone_control": (0, 0, 1, 1), "address_control": (0, 0, 1, 1),
+        "name_clue": (1, 0, 1, 0), "clean": (0, 0, 0, 0)}
+    assert all(r.needed_visible == r.needed_total == 3 for r in got.values())
