@@ -1,6 +1,8 @@
 """Splitting a line where a detail starts, so only the detail is hidden (task #19)."""
 
-from sharesafe.masking.split import split_details
+import pytest
+
+from sharesafe.masking.split import address_starts, phone_starts, split_details
 from sharesafe.ocr.tesseract import OcrRegion, Word
 
 
@@ -61,3 +63,25 @@ def test_a_phone_after_words_is_a_region_of_its_own():
     # "עדכון ב-SMS:" was read as "עדכון :SMS-2", so the line has no label; only the number is hidden.
     before, phone = split_details([line("עדכון :SMS-2 +972-52-7654321")])
     assert (before.text, phone.text) == ("עדכון :SMS-2", "+972-52-7654321")
+
+
+@pytest.mark.parametrize("text, parts", [
+    ("דברו איתי: (+972-52-7654321)", ["דברו איתי:", "(+972-52-7654321)"]),
+    ("דברו איתי: wa.me/972527654321", ["דברו איתי:", "wa.me/972527654321"]),
+    ("נא להתקשר:052-7654321 בבקשה", ["נא", "להתקשר:052-7654321 בבקשה"]),
+])
+def test_a_detail_that_starts_inside_a_word_takes_the_whole_word(text, parts):
+    # A word is one box on the image, so the part before the detail cannot stay visible.
+    assert [r.text for r in split_details([line(text)], (address_starts, phone_starts))] == parts
+
+
+def test_a_name_after_a_prefix_letter_is_not_cut_from_it():
+    # The name model marks "דנה כהן" in "לדנה כהן", without the prefix.
+    parts = split_details([line("החבילה נמסרה לדנה כהן")], [lambda text: [text.index("דנה")]])
+    assert [r.text for r in parts] == ["החבילה נמסרה", "לדנה כהן"]
+
+
+@pytest.mark.parametrize("text", ["wa.me/972527654321", "tel:+972-52-7654321", "קשר:052-7654321 בבקשה"])
+def test_a_detail_inside_the_first_word_leaves_the_line_whole(text):
+    row = line(text, label="קישור")
+    assert split_details([row], (address_starts, phone_starts)) == [row]

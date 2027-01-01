@@ -45,6 +45,10 @@ def split_details(regions: Sequence[OcrRegion], finders: Sequence[Finder] = (add
 
 def _cut(region: OcrRegion, start: int) -> list[OcrRegion]:
     n = len(region.text[:start].split())  # words before the detail
+    if not region.text[start - 1].isspace():
+        n -= 1  # it starts inside a word ("(+972...", "wa.me/972...", "לדנה"): the whole word goes with it
+    if not 0 < n < len(region.words):
+        return [region]
     before, detail = region.words[:n], region.words[n:]
     return [
         OcrRegion(" ".join(w.text for w in before), text_band(list(before)), region.label_text, region.label_bbox, before),
