@@ -24,6 +24,8 @@ from sharesafe.contracts import AttackerView, Guess
 
 # Hebrew greeting words that are followed by the first name.
 GREETINGS = ("שלום", "היי", "הי")
+# Words that come after a greeting and are not a name ("שלום רב", "שלום לקוח יקר", "שלום, תודה שקנית").
+NOT_NAMES = ("רב", "לך", "לכם", "לכולם", "לקוח", "לקוחה", "לקוחות", "תודה")
 
 HEBREW_WORD = re.compile(r"[א-ת]+")  # Hebrew letters only; drops punctuation
 LATIN_WORD = re.compile(r"[A-Za-z]+")
@@ -43,10 +45,10 @@ def strip_niqqud(text: str) -> str:
 
 
 def first_name_from_greeting(text: str) -> str | None:
-    """The Hebrew word right after a greeting word, or None if there is none."""
+    """The Hebrew word right after a greeting word, or None if there is none or it is not a name."""
     words = HEBREW_WORD.findall(strip_niqqud(text))
     for greeting, next_word in zip(words, words[1:]):
-        if greeting in GREETINGS:
+        if greeting in GREETINGS and next_word not in NOT_NAMES:
             return next_word
     return None
 

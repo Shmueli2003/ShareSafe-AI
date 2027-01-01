@@ -34,6 +34,9 @@ def test_first_name_from_greeting(text, expected):
     "שלום",                          # a greeting without a name
     "שלום!",
     "",
+    "שלום רב",                       # a greeting to nobody in particular
+    "שלום לקוח יקר",
+    "שלום, תודה שקנית אצלנו",
 ])
 def test_no_first_name_without_a_greeting_followed_by_a_word(text):
     assert first_name_from_greeting(text) is None
