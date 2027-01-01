@@ -83,8 +83,9 @@ def read_masked(image_path: Path, masks: list[MaskRegion]) -> AttackerView:
         draw = ImageDraw.Draw(img)
         for m in masks:
             x, y, w, h = m.bbox
+            beside = x - EDGE - 2 if x >= EDGE + 2 else min(x + w + EDGE + 1, img.width - 1)  # no room on the left: from the right
             draw.rectangle([x - EDGE, y - EDGE, x + w - 1 + EDGE, y + h - 1 + EDGE],
-                           fill=img.getpixel((max(0, x - EDGE - 2), y + h // 2)))
+                           fill=img.getpixel((beside, y + h // 2)))
         img.save(copy)
     return reread(copy, masks)
 

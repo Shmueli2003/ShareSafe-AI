@@ -10,6 +10,7 @@ import io
 import json
 import threading
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -18,6 +19,7 @@ from sharesafe.contracts import AttackerView, MaskRegion, TextRegion, boxes_over
 from sharesafe.evaluation import end_to_end
 from sharesafe.labels import parse_label_file
 from sharesafe.masking.baseline import BaselineResult
+from sharesafe.ui import server as server_module
 from sharesafe.ui.checker import Checker, UploadError
 from sharesafe.ui.server import make_server
 from tests.test_end_to_end import canonical, field, rendered_demo  # noqa: F401 (rendered_demo is a fixture)
@@ -169,6 +171,47 @@ def test_no_dark_edge_of_a_box_is_left_to_read(tmp_path, monkeypatch):
     monkeypatch.setattr(ui, "reread", lambda copy, masks: seen.update(low=Image.open(copy).convert("L").getextrema()[0]))
     ui.read_masked(path, [MaskRegion(id="m1", bbox=(151, 61, 298, 28), style="opaque", label_text=None, field_type=None)])
     assert seen["low"] > 230
+
+
+@pytest.mark.parametrize("x", [0, 1, 2, 4, 250])
+def test_a_box_at_the_edge_of_the_image_is_erased_too(tmp_path, monkeypatch, x):
+    # There is no pixel to the left of it, so the colour is taken from its right side.
+    from sharesafe.ui import checker as ui
+    path = tmp_path / "x.png"
+    img = Image.new("RGB", (400, 120), "white")
+    img.paste("black", (x, 40, x + 150, 66))
+    img.save(path)
+    seen = {}
+    monkeypatch.setattr(ui, "reread", lambda copy, masks: seen.update(low=Image.open(copy).convert("L").getextrema()[0]))
+    ui.read_masked(path, [MaskRegion(id="m1", bbox=(x, 40, 150, 26), style="opaque", label_text=None, field_type=None)])
+    assert seen["low"] == 255
+
+
+def test_a_greeting_to_nobody_does_not_hide_the_name_in_the_username(tmp_path):
+    view = AttackerView("x", (region("g", "שלום רב", 100), region("u", "@dana.cohen84", 420, "שם משתמש", "username"), region("l", "שם:", 300)), ())
+    c = checker(tmp_path, view=view, found=[drawn("m1", 300)])
+    upload_id, result = attacked(c)
+    assert [g["value"] for g in result["guesses"]] == ["דנה כהן"]
+    assert [h["text"] for h in c.repair(upload_id)["hidden"]] == ["@dana.cohen84"]
+
+
+def test_every_guess_has_a_row_in_the_list():
+    # Two guesses on one box nobody could name, and one on a box that was added later.
+    sync_api = pytest.importorskip("playwright.sync_api")
+    page_html = (Path(server_module.__file__).parent / "page.html").read_text(encoding="utf-8")
+    guess = lambda name, value, mask: {"name": name, "value": value, "mask": mask, "clues": [{"source": "קישור"}]}  # noqa: E731
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except sync_api.Error as e:
+            pytest.skip(f"no Chromium: {e}")
+        page = browser.new_page()
+        page.set_content(page_html)
+        rows = page.evaluate("([masks, guesses]) => { scan = { masks }; return rows(guesses, 'ok'); }", [
+            [{"name": "פרט שהוסתר", "bbox": [1, 1, 9, 9]}],
+            [guess("טלפון", "052-7654321", [1, 1, 9, 9]), guess("שם מלא", "דנה כהן", [1, 1, 9, 9]), guess("כתובת", "הרצל 25", [1, 50, 9, 9])]])
+        browser.close()
+    assert [(r["name"], r["status"]) for r in rows] == [("טלפון", "יש ניחוש"), ("שם מלא", "יש ניחוש"), ("כתובת", "יש ניחוש")]
 
 
 def test_an_image_nobody_masked_goes_through_the_first_masking(tmp_path):

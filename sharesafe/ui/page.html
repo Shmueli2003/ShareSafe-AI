@@ -307,15 +307,14 @@ function together(list) {
 }
 function rows(guesses, fine, visible = []) {
   const left = [...guesses];
+  const leak = (g, bbox) => ({ name: g.name, bbox, kind: "bad", status: "יש ניחוש", detail: `${show(g.value)} · מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}` });
   const list = scan.masks.map(m => {
     const i = left.findIndex(g => g.name === m.name || String(g.mask) === String(m.bbox));
-    if (i >= 0) {
-      const [g] = left.splice(i, 1);
-      return { name: g.name, bbox: m.bbox, kind: "bad", status: "יש ניחוש", detail: `${show(g.value)} · מתוך ${g.clues.map(c => esc(c.source)).join(" ו")}` };
-    }
+    if (i >= 0) return leak(left.splice(i, 1)[0], m.bbox);
     if (visible.some(v => v.name === m.name)) return { ...m, kind: "bad", status: "כתוב גם במקום אחר" };
     return NOT_ATTACKED.includes(m.name) ? { ...m, status: "עוד לא נבדק" } : { ...m, kind: "good", status: fine };
   });
+  list.push(...left.map(g => leak(g, g.mask)));  // a second guess on one box, or a box that was added later
   return together(list).sort((a, b) => (b.kind === "bad") - (a.kind === "bad"));
 }
 
