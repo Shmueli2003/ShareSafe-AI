@@ -217,10 +217,27 @@ def test_a_detail_visible_in_its_own_row_is_not_a_guess(tmp_path):
     upload_id, result = attacked(c)
     assert result["guesses"] == []
     assert [(v["name"], v["text"]) for v in result["visible"]] == [("שם מלא", "דנה כהן"), ("כתובת", "ויצמן 12, נתניה")]
+    # The username is a clue already now: it is shown before it is hidden, with what it gives away.
+    assert [(x["text"], x["target"]) for x in result["clues_left"]] == [("@dana.cohen84", "שם מלא")]
     repaired = c.repair(upload_id)
     # Once the name is hidden the username still gives it away: the attack finds it, and it goes too.
     assert [h["text"] for h in repaired["hidden"]] == ["@dana.cohen84"]
     assert [v["name"] for v in repaired["covered"]] == ["שם מלא", "כתובת"] and repaired["guesses"] == []
+
+
+@pytest.mark.parametrize("hidden", [("full_name",), ("full_name", "phone"), ("full_name", "phone", "address")])
+def test_everything_the_repair_hides_was_shown_by_the_attack(tmp_path, hidden):
+    rows = {"phone": region("p", "052-7654321", 340, "נייד", "phone"), "address": region("h", "הרצל 25, באר שבע", 380, "כתובת", "address")}
+    view, found = delivery(*(r for kind, r in rows.items() if kind not in hidden), hidden=hidden)
+    c = checker(tmp_path, view=view, found=found)
+    upload_id, result = attacked(c)
+    shown = {x["text"] for g in result["guesses"] for x in g["clues"]} | {v["text"] for v in result["visible"] + result["clues_left"]}
+    repaired = c.repair(upload_id)
+    assert {h["text"] for h in repaired["hidden"] + repaired["covered"]} <= shown
+
+
+def test_an_order_we_mask_ourselves_has_no_clue_that_was_not_shown(tmp_path):
+    assert attacked(checker(tmp_path))[1]["clues_left"] == []
 
 
 def test_a_forgotten_detail_is_hidden_even_when_nothing_can_be_rebuilt(tmp_path):

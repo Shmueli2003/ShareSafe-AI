@@ -3,7 +3,8 @@
 scan():   save a clean copy (no metadata). If someone already hid details in it, find their
           boxes and keep the image as it is; otherwise hide the details ourselves (baseline masking).
 attack(): read the masked image with OCR, as someone who received it would, and attack it.
-          In an image someone else hid, also list the details they left visible.
+          In an image someone else hid, also list the details they left visible, and the
+          clues that would give those details away once they are hidden.
 repair(): hide the clues and the forgotten details, draw them on the image, and attack it the same way.
 
 The window shows what the system itself knows: guesses, never whether they are
@@ -145,10 +146,29 @@ class Checker:
             upload.visible = tuple((t, kind, kind == "full_name" and by != "label") for t, kind, by in decide(view.texts, self.scenario, self._detect)
                                    if t.id not in clues)
         upload.attacked = True
+        shown = {c for g in guesses for c in g.clue_ids}
         return {"guesses": [describe(g, view) for g in guesses],
+                "clues_left": self._clues_left(upload, shown),
                 "visible": [{"name": NAMES[kind], "text": t.text, "bbox": t.bbox, "model": by_model}
                             for t, kind, by_model in upload.visible],
                 "texts": len(view.texts), "seconds": time.perf_counter() - start}
+
+    def _clues_left(self, upload: Upload, shown: set[str]) -> list[dict]:
+        """The clues the repair will hide that no guess shows yet.
+
+        While a name is visible nobody has to guess it. Once it is hidden, a username can
+        give it away. So the repair is tried here on the view alone, and nothing it is
+        going to hide comes as a surprise.
+        """
+        after = hide(upload.view, [t.id for t, _, _ in upload.visible])
+        guesses = run_attack(after)
+        texts = {t.id: t for t in upload.view.texts}
+        left = []
+        for h in repair(after, self.scenario).hidden:
+            if h.region_id not in shown:
+                target = next((NAMES[g.target_type] for g in guesses if h.region_id in g.clue_ids), "פרט מוסתר")
+                left.append({"text": texts[h.region_id].text, "bbox": texts[h.region_id].bbox, "target": target})
+        return left
 
     def repair(self, upload_id: str) -> dict:
         start = time.perf_counter()

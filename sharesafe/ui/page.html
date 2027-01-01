@@ -275,18 +275,20 @@ function attack() {
     scan.visible = data.visible;
     log(`תקיפה על התמונה המוסתרת · ${data.guesses.length} ניחושים`, data.seconds);
     const n = data.guesses.length, left = data.visible.length;
-    results(["פרטים שהוסתרו", rows(data.guesses, "אין ניחוש", data.visible)],
-            ["נשארו גלויים", data.visible.map(v => ({ ...v, kind: "bad", status: "גלוי", detail: show(v.text) + (v.model ? " · נמצא במודל שפה (AI)" : "") }))]);
+    const hidden = ["פרטים שהוסתרו", rows(data.guesses, "אין ניחוש", data.visible)];
+    const open = [["נשארו גלויים", data.visible.map(v => ({ ...v, kind: "bad", status: "גלוי", detail: show(v.text) + (v.model ? " · נמצא במודל שפה (AI)" : "") }))],
+            ["רמזים שנשארו", data.clues_left.map(c => ({ name: show(c.text), bbox: c.bbox, kind: "bad", status: "רמז", detail: `גם אחרי הסתרה, מסגיר: ${c.target}` }))]];
+    results(...(n ? [hidden, ...open] : [...open, hidden]));  // what there is to act on comes first
     explain();
     if (n) {
-      el("marks").innerHTML = data.guesses.map(g => g.clues.map(c => rect(c.bbox, "", 5)).join("") + value(g)).join("");
+      el("marks").innerHTML = data.guesses.map(g => g.clues.map(c => rect(c.bbox, "", 5)).join("") + value(g)).join("") + data.clues_left.map(c => rect(c.bbox, "", 5)).join("");
       pops(data.guesses);
       hero("leak", n, n === 1 ? "התוקף ניחש פרט אחד" : `התוקף ניחש ${n} פרטים`, "לפי מה שנשאר גלוי. המערכת לא יודעת אם הניחוש נכון.");
       buttons([left ? "להסתיר את הרמזים ואת מה שנשאר" : "להסתיר את הרמזים", repair, true], ["תמונה אחרת", pick]);
     } else if (left) {
-      el("marks").innerHTML = data.visible.map(v => rect(v.bbox, "", 5)).join("");
+      el("marks").innerHTML = [...data.visible, ...data.clues_left].map(v => rect(v.bbox, "", 5)).join("");
       const again = data.visible.some(v => scan.masks.some(m => m.name === v.name));
-      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), again ? "הוא הוסתר בשורה שלו, אבל כתוב שוב במקום אחר." : "מישהו או כלי הסתיר חלק מהפרטים, אבל לא את כולם.");
+      hero("leak", left, count(left, "פרט אחד נשאר גלוי", "פרטים נשארו גלויים"), again ? "הוא הוסתר בשורה שלו, אבל כתוב שוב במקום אחר." : data.clues_left.length ? "וגם אם נסתיר אותם, נשאר רמז שמסגיר." : "מישהו או כלי הסתיר חלק מהפרטים, אבל לא את כולם.");
       buttons([left === 1 ? "להסתיר גם אותו" : "להסתיר גם אותם", repair, true], ["תמונה אחרת", pick]);
     } else {
       hero("safe", 0, "לא נמצאה דליפה", "ניסינו את כל הדרכים שאנחנו מכירים, ולא היה אף ניחוש.");
