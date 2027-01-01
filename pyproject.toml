@@ -18,6 +18,12 @@ masking = ["pytesseract>=0.3", "presidio-analyzer>=2.2", "pillow>=10", "numpy>=1
 # python -m sharesafe.masking.names --download
 names = ["torch>=2.6", "transformers>=5"]
 
+[tool.setuptools.packages.find]
+include = ["sharesafe*"]  # not the generated images in data/, which would stop the installation
+
+[tool.setuptools.package-data]
+"*" = ["*.txt", "*.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
