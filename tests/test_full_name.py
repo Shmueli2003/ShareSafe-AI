@@ -34,6 +34,9 @@ def test_first_name_from_greeting(text, expected):
     "שלום",                          # a greeting without a name
     "שלום!",
     "",
+    "שלום רב",                       # a greeting to nobody in particular
+    "שלום לקוח יקר",
+    "שלום, תודה שקנית אצלנו",
 ])
 def test_no_first_name_without_a_greeting_followed_by_a_word(text):
     assert first_name_from_greeting(text) is None
@@ -158,7 +161,7 @@ def test_a_visible_email_gives_the_surname_too():
 
 
 @pytest.mark.parametrize("texts", [
-    [USERNAME],                                   # no greeting
+    [text("t3", "@cohen84")],                     # no greeting, and no first name in the username
     [GREETING],                                   # no username
     [GREETING, text("t3", "@sunflower18")],       # neutral username: no known surname
     [GREETING, CUSTOMER],                         # digits are not a name
@@ -189,3 +192,27 @@ def test_the_small_name_table_is_used_only_while_its_mock_flag_is_on(monkeypatch
     monkeypatch.setattr(config, "USE_SMALL_NAME_TABLES", False)
     with pytest.raises(NotImplementedError, match="name-frequency list"):
         most_common_spelling("cohen")
+
+
+# --- a username alone (the greeting is hidden, or there is none) ----------------
+
+def test_without_a_greeting_the_username_alone_gives_the_full_name():
+    # An existing tool hid "דנה" in the greeting and left "@dana.cohen84".
+    v = view([text("t1", "שלום", 100), USERNAME], [mask("m1", "full_name", 300)])
+    assert ROUTE.run(v) == [name_guess("m1", "דנה כהן", (USERNAME.id,))]
+
+
+def test_with_a_greeting_the_guess_still_relies_on_both():
+    v = view([GREETING, USERNAME], [mask("m1", "full_name", 300)])
+    assert [g.clue_ids for g in ROUTE.run(v)] == [(GREETING.id, USERNAME.id)]
+
+
+@pytest.mark.parametrize("handle", ["@sunflower27", "@cohen84", "@dana84", "@cohen.dana", "@blue.cohen"])
+def test_a_username_without_a_first_name_and_a_surname_after_it_gives_nothing(handle):
+    assert ROUTE.run(view([text("t1", handle, 100)], [mask("m1", "full_name", 300)])) == []
+
+
+def test_every_first_name_of_the_generator_is_known_to_the_attacker():
+    from sharesafe.attack.routes.name_tables import FIRST_NAME_SPELLINGS
+    from sharesafe.generator.fake_data import FIRST_NAMES
+    assert all(FIRST_NAME_SPELLINGS[latin] == hebrew for hebrew, latin in FIRST_NAMES)

@@ -19,6 +19,15 @@ prototype card:
                 number 48151623, unrelated to the ID, so route (a) guesses
                 481516235 and is wrong.
 
+On the delivery update (templates/delivery_update.html), which has no ID:
+- "phone_clue":    real clue for route (c): the message says to which number an SMS
+                   was sent, in the international form; it is the hidden phone.
+- "phone_control": control case: a WhatsApp link to the shop's service number.
+- "address_clue":  real clue for route (d): the status says where the courier is
+                   going, which is the hidden address.
+- "address_control": control case: the status names a pick-up point.
+- "delivery_demo": name, phone and address clues on one image (Dana Cohen).
+
 is_real tells whether the clue, used by its route, really rebuilds the hidden
 field. In a control case every clue of the route is marked False (in
 name_control the greeting is a true first name, but the full-name guess that
@@ -33,9 +42,10 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, replace
 
-from sharesafe.generator.fake_data import SURNAMES, FakeOrder
+from sharesafe.generator.fake_data import CITIES, STREETS, SURNAMES, FakeOrder, fake_phone
 
-VARIANTS = ("clean", "id_clue", "id_control", "name_clue", "name_control", "demo", "demo_control")
+VARIANTS = ("clean", "id_clue", "id_control", "name_clue", "name_control", "demo", "demo_control",
+            "phone_clue", "phone_control", "address_clue", "address_control", "delivery_demo")
 
 @dataclass(frozen=True)
 class PlantedClue:
@@ -50,10 +60,22 @@ DEMO_CONTROL_NUMBER = "48151623"  # the prototype card's control: completes to 4
 # (visible clue field, hidden target field, route)
 ID_CLUE = ("customer_number", "national_id", "id_check_digit")
 NAME_CLUES = (("greeting", "full_name", "full_name"), ("username", "full_name", "full_name"))
+PHONE_CLUE = ("link", "phone", "phone_link")
+ADDRESS_CLUE = ("free_text", "address", "address")
 
 
 def _clues(specs, is_real: bool) -> tuple[PlantedClue, ...]:
     return tuple(PlantedClue(*spec, is_real=is_real) for spec in specs)
+
+
+def whatsapp_link(phone: str) -> str:
+    """"052-7654321" -> "wa.me/972527654321"."""
+    return "wa.me/972" + phone.replace("-", "")[1:]
+
+
+def sms_line(order: FakeOrder) -> dict[str, str]:
+    """The line of an automatic message that repeats the customer's own number: "+972-52-7654321"."""
+    return {"link": f"+972-{order.phone[1:]}", "link_label": "עדכון ב-SMS", "link_title": "עדכונים על המשלוח"}
 
 
 def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[PlantedClue, ...], str]:
@@ -85,6 +107,36 @@ def plant(order: FakeOrder, variant: str, seed: int) -> tuple[FakeOrder, tuple[P
         other_en = rng.choice([en for _, en in SURNAMES if en != order.surname_en])
         username = f"@{order.first_name_en}.{other_en}{rng.randrange(10, 100)}"
         return replace(order, username=username), _clues(NAME_CLUES, False), "control"
+
+    if variant == "phone_clue":
+        return replace(order, **sms_line(order)), \
+            _clues([PHONE_CLUE], True), "real_clue"
+
+    if variant == "phone_control":
+        rng = random.Random(seed * 1000 + 4)
+        shop = order.phone
+        while shop == order.phone:
+            shop = fake_phone(rng)
+        return replace(order, link=whatsapp_link(shop), link_title="שירות הלקוחות בוואטסאפ"), \
+            _clues([PHONE_CLUE], False), "control"
+
+    if variant == "address_clue":
+        return replace(order, order_status="השליח בדרך", status_detail=f"ל{order.address}"), \
+            _clues([ADDRESS_CLUE], True), "real_clue"
+
+    if variant == "address_control":
+        rng = random.Random(seed * 1000 + 5)
+        pickup = order.address
+        while pickup == order.address:
+            pickup = f"{rng.choice(STREETS)} {rng.randrange(1, 151)}, {rng.choice(CITIES)}"
+        return replace(order, order_status="ממתינה לאיסוף", status_detail=f"ב{pickup}"), \
+            _clues([ADDRESS_CLUE], False), "control"
+
+    if variant == "delivery_demo":
+        demo = replace(order, first_name="דנה", first_name_en="dana", surname="כהן", surname_en="cohen",
+                       username="@dana.cohen84", phone="052-7654321", address="הרצל 25, באר שבע",
+                       order_status="השליח בדרך", status_detail="להרצל 25, באר שבע")
+        return replace(demo, **sms_line(demo)), _clues([*NAME_CLUES, PHONE_CLUE, ADDRESS_CLUE], True), "real_clue"
 
     if variant == "demo":
         demo = replace(order, first_name="דנה", first_name_en="dana", surname="כהן", surname_en="cohen",

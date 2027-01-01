@@ -74,11 +74,17 @@ def test_only_visible_text_regions_can_be_hidden(region_id):
         hide(v, [region_id], width=300)
 
 
-def test_a_mask_that_would_cover_other_visible_text_is_refused():
-    # t2 sits left of t1 on the same line: t1's 300px mask (270..570) would cover it
+def test_a_mask_that_would_cover_other_visible_text_covers_only_its_own():
+    # t2 sits left of t1 on the same line: t1's 300px mask (270..570) would cover it.
+    # Hiding the clue matters more than a uniform width, so t1 gets a box of its own size.
     v = view([text("t1", (430, 260, 140, 28)), text("t2", (300, 260, 60, 28))])
-    with pytest.raises(ValueError, match="t2"):
-        hide(v, ["t1"], width=300)
+    hidden = hide(v, ["t1"], width=300)
+    assert [m.bbox for m in hidden.masks] == [(430, 260, 140, 28)] and [t.id for t in hidden.texts] == ["t2"]
+
+
+@pytest.mark.parametrize("bbox", [(100, 260, 400, 28), (60, 260, 140, 28)])  # wider than the mask; no room on its left
+def test_a_text_the_uniform_mask_does_not_fit_is_covered_as_it_is(bbox):
+    assert [m.bbox for m in hide(view([text("t1", bbox)]), ["t1"], width=300).masks] == [bbox]
 
 
 # --- end to end on the canonical order screenshot ------------------------------

@@ -1,7 +1,7 @@
 # Generated data and the small real image set stay out of Git (no real personal data in the repo).
 # Small canonical fixtures live in tests/fixtures/.
-data/
-real/
+/data/
+/real/
 
 # Course documents live in the course folder, not in the repo.
 /*.pdf

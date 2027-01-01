@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from sharesafe.masking.names import find_full_names
 from sharesafe.masking.recognizers import NATIONAL_ID, PHONE, Detection, is_valid_israeli_id
 
 # Presidio entity name -> contract field type.
@@ -45,6 +46,6 @@ def analyzer():
 
 
 def detect(text: str) -> list[Detection]:
-    """The Israeli IDs, phones and emails Presidio finds in one piece of visible text."""
+    """The details in one piece of visible text: IDs, phones and emails by Presidio, full names by the name model."""
     results = analyzer().analyze(text=text, language="en", entities=list(ENTITIES))
-    return [Detection(ENTITIES[r.entity_type], r.start, r.end) for r in results]
+    return [Detection(ENTITIES[r.entity_type], r.start, r.end) for r in results] + find_full_names(text)

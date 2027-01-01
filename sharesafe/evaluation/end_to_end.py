@@ -22,8 +22,7 @@ evaluation/, to score the result (rule 1).
                                        # also save the run (the demo can show its table);
                                        # not inside the folder: every *.json there is a label file
 
-The numbers describe synthetic screenshots from one template and the two routes
-defined so far; they do not mean that an image is safe.
+The numbers describe synthetic screenshots and the routes defined so far; they do not mean that an image is safe.
 """
 
 from __future__ import annotations
@@ -54,7 +53,7 @@ class ImageResult:
     screenshot_type: str
     correct_before: int       # protected fields whose first guess is exactly the true value
     correct_after: int        # the same, after the repair
-    clue_targets_found: bool  # the target of every real clue was reconstructed before the repair
+    clue_targets_found: bool  # the target of every real clue still visible was reconstructed before the repair
     not_masked: int           # protected fields the baseline masking left visible
     hidden: int               # regions the repair hid
     unnecessary: int          # hidden regions that no right guess relied on
@@ -155,6 +154,11 @@ def evaluate(lf: LabelFile, make_view: Callable[[LabelFile], AttackerView]) -> I
     relied_on = {c for g, _ in right_guesses(view, before, lf, scenario) for c in g.clue_ids}
     masks_before = [m.bbox for m in view.masks]
     masks_after = [m.bbox for m in result.view.masks]
+    # A clue the first masking already hid (a WhatsApp link is also a phone number,
+    # so our recognizer finds it) cannot be used: its target is not expected.
+    hidden_clues = {c.field_id for c in lf.clues if _covered(lf.field(c.field_id).bbox, masks_before)}
+    broken = {(c.route, c.target_field) for c in lf.clues if c.field_id in hidden_clues}
+    expected = {c.target_field for c in lf.clues if c.is_real and (c.route, c.target_field) not in broken}
     needed = [f for f in lf.fields if f.type in scenario.needed]
 
     return ImageResult(
@@ -162,7 +166,7 @@ def evaluate(lf: LabelFile, make_view: Callable[[LabelFile], AttackerView]) -> I
         screenshot_type=screenshot_type(lf),
         correct_before=len(found_before),
         correct_after=len(found_after),
-        clue_targets_found={c.target_field for c in lf.clues if c.is_real} <= found_before,
+        clue_targets_found=expected <= found_before,
         not_masked=sum(not _covered(f.bbox, masks_before) for f in lf.fields if f.type in scenario.protected),
         hidden=len(result.hidden),
         unnecessary=sum(h.region_id not in relied_on for h in result.hidden),

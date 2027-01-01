@@ -24,6 +24,7 @@ from pathlib import Path
 
 from sharesafe.contracts import AttackerView, BBox, MaskRegion, TextRegion, boxes_overlap
 from sharesafe.masking.field_inference import infer_field_type
+from sharesafe.masking.split import split_details
 from sharesafe.ocr.tesseract import read_regions
 
 MASK_COLOR = (0, 0, 0)  # the colour of the baseline masks (masking/baseline.py)
@@ -81,7 +82,7 @@ def reread(image_path: str | Path, masks: Sequence[MaskRegion]) -> AttackerView:
     """
     boxes = [m.bbox for m in masks]
     texts = []
-    for region in read_regions(image_path):
+    for region in split_details(read_regions(image_path)):
         if any(boxes_overlap(region.bbox, b) for b in boxes):
             continue
         label = region.label_text

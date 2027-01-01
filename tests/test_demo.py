@@ -61,9 +61,28 @@ def options(tmp_path: Path, **kw) -> demo.Options:
     ("נטענו ו-spaCy: 1.2 שניות", "תוינש spaCy: 1.2-ו ונעטנ"),  # a Hebrew prefix and a colon stay Hebrew
     ("הכלים נטענו ב-2.0 שניות: Tesseract, Presidio ו-spaCy.",   # the demo's loading line
      ".spaCy-ו Tesseract, Presidio :תוינש 2.0-ב ונעטנ םילכה"),
+    ("ניחוש 1: 123456782", "123456782 :1 שוחינ"),          # two numbers in a row keep the Hebrew order
+    ("ב-2026-12-30 23:15 · OCR", "OCR · 23:15 2026-12-30-ב"),  # and so does a Latin word after a number
 ])
 def test_visual_order_for_a_terminal_without_right_to_left_support(line, shown):
     assert demo.visual_order(line) == shown
+
+
+@pytest.mark.parametrize("line, shown", [
+    ("שלום דנה", "    הנד םולש"),                          # starts at the right edge
+    ("  שלום דנה", "  הנד םולש  "),                         # indentation is on the right, where the line starts
+    ("   • '@ab'", "  '@ab' •   "),                         # an item of a Hebrew list, even if it has no Hebrew itself
+    ("", ""),
+    ("אחת שתיים שלוש ארבע", "   םייתש תחא\n   עברא שולש"),  # a long line continues on the next one, in reading order
+])
+def test_lines_start_at_the_right_edge(line, shown):
+    assert demo.right_aligned(line, width=12) == shown
+
+
+def test_a_hebrew_line_that_starts_with_a_number_still_reads_right_to_left():
+    # The repair's list: the hidden value comes first, then the label next to it.
+    line = "• '12345678' ליד 'מספר לקוח'"
+    assert demo.right_aligned(line, width=30) == "  'חוקל רפסמ' דיל '12345678' •"
 
 
 def test_latin_words_in_a_hebrew_line_are_marked_left_to_right():
@@ -149,6 +168,15 @@ def test_visual_hebrew_reverses_the_hebrew_lines(tmp_path, capsys):
     out = printed(capsys)
     assert "ןהכ הנד" in out
     assert "דנה כהן" not in out
+
+
+def test_visual_hebrew_fills_the_terminal_from_the_right(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("COLUMNS", "101")
+    folder = write_demo_set(tmp_path / "set")
+    demo.run_demo(folder, options(tmp_path, visual_hebrew=True))
+    hebrew = [line for line in printed(capsys).splitlines() if demo.HEBREW.search(line)]
+    # One column is left free, so the terminal does not wrap a full line.
+    assert hebrew and {len(line) for line in hebrew} == {100}
 
 
 def test_cli_without_the_demo_screenshot_says_how_to_make_it(tmp_path, capsys):

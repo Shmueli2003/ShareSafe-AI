@@ -6,6 +6,9 @@ then writes the surname in Hebrew with its most common spelling ("כהן").
 In the prototype both clues are needed together (greeting + username), so each
 guess relies on two clue regions: hiding either one defeats it.
 
+When no greeting is visible (another tool hid the name in it), a username that
+reads first.last is enough by itself: "@dana.cohen84" -> "דנה כהן".
+
 The route cannot know whether the two clues belong to the same person; the
 guess is a hypothesis, checked only in evaluation against the true value.
 """
@@ -16,11 +19,13 @@ import re
 import unicodedata
 
 from sharesafe import config
-from sharesafe.attack.routes.name_tables import SURNAME_SPELLINGS  # MOCK: small hand-written table
+from sharesafe.attack.routes.name_tables import FIRST_NAME_SPELLINGS, SURNAME_SPELLINGS  # MOCK: small hand-written tables
 from sharesafe.contracts import AttackerView, Guess
 
 # Hebrew greeting words that are followed by the first name.
 GREETINGS = ("שלום", "היי", "הי")
+# Words that come after a greeting and are not a name ("שלום רב", "שלום לקוח יקר", "שלום, תודה שקנית").
+NOT_NAMES = ("רב", "לך", "לכם", "לכולם", "לקוח", "לקוחה", "לקוחות", "תודה")
 
 HEBREW_WORD = re.compile(r"[א-ת]+")  # Hebrew letters only; drops punctuation
 LATIN_WORD = re.compile(r"[A-Za-z]+")
@@ -40,10 +45,10 @@ def strip_niqqud(text: str) -> str:
 
 
 def first_name_from_greeting(text: str) -> str | None:
-    """The Hebrew word right after a greeting word, or None if there is none."""
+    """The Hebrew word right after a greeting word, or None if there is none or it is not a name."""
     words = HEBREW_WORD.findall(strip_niqqud(text))
     for greeting, next_word in zip(words, words[1:]):
-        if greeting in GREETINGS:
+        if greeting in GREETINGS and next_word not in NOT_NAMES:
             return next_word
     return None
 
@@ -88,8 +93,17 @@ def surname_from_tokens(tokens: list[str]) -> str | None:
     return None
 
 
+def full_name_in(tokens: list[str]) -> str | None:
+    """The Hebrew full name of a username that reads first name, then surname; else None."""
+    for i, token in enumerate(tokens):
+        if token in FIRST_NAME_SPELLINGS and (surname := surname_from_tokens(tokens[i + 1:])):
+            return f"{FIRST_NAME_SPELLINGS[token]} {surname}"
+    return None
+
+
 class FullNameRoute:
-    """For every mask that may hide a full name: first name from a greeting + surname from a username."""
+    """For every mask that may hide a full name: first name from a greeting + surname from a username,
+    or both from the username when there is no greeting."""
 
     name = "full_name"
 
@@ -102,6 +116,11 @@ class FullNameRoute:
                        if (name := first_name_from_greeting(t.text)) is not None]
         surnames = [(t.id, name) for t in view.texts
                     if (name := surname_from_tokens(name_tokens(t.text))) is not None]
+
+        if not first_names:
+            alone = [(t.id, name) for t in view.texts if (name := full_name_in(name_tokens(t.text))) is not None]
+            return [Guess(target_mask_id=mask.id, target_type="full_name", value=name, clue_ids=(username_id,),
+                          route=self.name) for mask in targets for username_id, name in alone]
 
         guesses = []
         for mask in targets:

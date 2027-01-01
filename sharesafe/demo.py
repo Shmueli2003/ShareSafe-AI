@@ -30,7 +30,9 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import sys
+import textwrap
 import time
 import webbrowser
 from collections.abc import Sequence
@@ -112,14 +114,15 @@ def _direction(ch: str) -> str | None:
     return None  # a space or punctuation: takes the direction of its neighbours
 
 
-def visual_order(line: str) -> str:
+def visual_order(line: str, base: str | None = None) -> str:
     """The line in display order, for a terminal that prints every character left to right.
 
     A simple form of the Unicode bidirectional algorithm, enough for the demo's lines:
-    - a line has the direction of its first Hebrew or Latin character;
+    - a line has the direction of its first Hebrew or Latin character, or base ("R" or "L") if given;
     - a word with Latin letters or digits ("@dana.cohen84", "'12345678'") reads left to right whole;
     - spaces and punctuation between two runs of one direction join them; otherwise
-      they take the line's direction;
+      they take the line's direction. For this a number has the direction of the last
+      letter before it, so in "ניחוש 1: 123456782" the two numbers are not joined;
     - Hebrew runs are reversed (brackets mirrored), and in a right-to-left line the
       runs are laid out from right to left.
     Leading spaces stay on the left, as indentation.
@@ -127,13 +130,20 @@ def visual_order(line: str) -> str:
     body = line.strip(" ")
     indent = line[: len(line) - len(line.lstrip(" "))]
     types = [_direction(ch) for ch in body]
-    if "R" not in types:
+    if "R" not in types and base is None:
         return line
+    base = base or next(t for t in types if t is not None)
+    sides, last_letter = [], base  # the direction that spaces and punctuation next to a character see
+    for ch in body:
+        if ch.isalpha():
+            last_letter = _direction(ch) or last_letter
+        sides.append(last_letter)
     for word in LTR_WORD.finditer(body):
+        has_letter = any(ch.isalpha() for ch in word.group())
         for k in range(word.start(), word.end()):
-            if types[k] is None:
-                types[k] = "L"
-    base = next(t for t in types if t is not None)
+            types[k] = types[k] or "L"
+            if has_letter:
+                sides[k] = "L"
 
     k = 0
     while k < len(body):
@@ -143,8 +153,8 @@ def visual_order(line: str) -> str:
         end = k
         while end < len(body) and types[end] is None:
             end += 1
-        before = types[k - 1] if k > 0 else base
-        after = types[end] if end < len(body) else base
+        before = sides[k - 1] if k > 0 else base
+        after = sides[end] if end < len(body) else base
         for i in range(k, end):
             types[i] = before if before == after else base
         k = end
@@ -161,6 +171,18 @@ def visual_order(line: str) -> str:
     return indent + "".join(parts)
 
 
+def right_aligned(line: str, width: int) -> str:
+    """A line of the demo in display order, starting at the right edge of a terminal width columns wide.
+
+    The indentation moves to the right, where the line starts. A line that is too long
+    is cut between words before it is reversed, so it still reads from top to bottom.
+    """
+    body = line.strip(" ")
+    indent = line[: len(line) - len(line.lstrip(" "))]
+    pieces = textwrap.wrap(body, width - len(indent), break_on_hyphens=False)
+    return "\n".join((visual_order(piece, base="R") + indent).rjust(width) for piece in pieces)
+
+
 class Out:
     """Prints the demo's lines; pauses between steps."""
 
@@ -169,7 +191,11 @@ class Out:
         self.pause = pause
 
     def text(self, line: str) -> str:
-        return visual_order(line) if self.visual_hebrew else mark_ltr_words(line)
+        if self.visual_hebrew:
+            # One column stays free: a terminal may wrap a line that fills it. Read for
+            # every line, because the window can be resized during the demo.
+            return right_aligned(line, shutil.get_terminal_size().columns - 1)
+        return mark_ltr_words(line)
 
     def say(self, line: str = "") -> None:
         print(self.text(line), flush=True)
@@ -502,7 +528,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--no-pause", dest="pause", action="store_false", help="do not wait for Enter")
     parser.add_argument("--no-open", dest="open_images", action="store_false", help="do not open the images")
     parser.add_argument("--visual-hebrew", action="store_true",
-                        help="print Hebrew in display order, for a terminal without right-to-left support")
+                        help="print Hebrew in display order from the right edge, for a terminal "
+                             "without right-to-left support")
     args = parser.parse_args(argv)
     if not args.folder.is_dir():
         parser.exit(2, f"not a folder: {args.folder}\n")

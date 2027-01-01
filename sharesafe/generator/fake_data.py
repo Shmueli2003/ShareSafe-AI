@@ -79,6 +79,11 @@ class FakeOrder:
     order_number: str
     order_date: str        # dd.mm.yyyy
     order_status: str
+    # Shown only on the delivery update (task #17); without a clue they reveal nothing.
+    link: str = "example.com/track"
+    link_label: str = "קישור"
+    link_title: str = "מעקב אחרי המשלוח"
+    status_detail: str = "תוך 3 ימי עסקים"
 
     @property
     def full_name(self) -> str:
@@ -115,4 +120,5 @@ def fake_order(seed: int) -> FakeOrder:
         order_number=f"{rng.randrange(10**5, 10**6)}",
         order_date=day.strftime("%d.%m.%Y"),
         order_status=rng.choice(ORDER_STATUSES),
+        link=f"example.com/track/{rng.randrange(10**4, 10**5)}",
     )
