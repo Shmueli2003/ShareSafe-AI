@@ -103,3 +103,16 @@ def test_ocr_reads_bet_as_kaf_and_the_official_list_corrects_it(line, expected):
 
 def test_a_street_that_really_has_a_kaf_keeps_it():
     assert values("כפר גלעדי 4, כפר סבא") == ["כפר גלעדי 4, כפר סבא"]
+
+
+def test_the_official_lists_are_part_of_the_project():
+    # They live in a folder called data, and the generated images in another one that stays out of Git.
+    import subprocess
+    from sharesafe.attack.routes.address import DATA
+    for name in ("streets.txt", "cities.txt", "README.md"):
+        assert (DATA / name).is_file()
+        try:
+            ignored = subprocess.run(["git", "check-ignore", "-q", str(DATA / name)], cwd=DATA).returncode
+        except FileNotFoundError:
+            pytest.skip("git is not installed")
+        assert ignored != 0, f"{name} is ignored by Git"
